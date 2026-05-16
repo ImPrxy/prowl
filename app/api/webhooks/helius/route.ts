@@ -117,40 +117,10 @@ function getTokenMint(transfer: TokenTransfer) {
   return transfer.mint ?? transfer.tokenMint ?? null;
 }
 
-function getTradedTokenTransfer(transaction: HeliusTransaction) {
-  for (const transfer of transaction.tokenTransfers ?? []) {
-    const mint = getTokenMint(transfer);
-
-    if (mint && mint !== WRAPPED_SOL_MINT) {
-      return transfer;
-    }
-  }
-
-  return null;
-}
-
-function getWalletAndTradeType(transfer: TokenTransfer) {
-  if (transfer.toUserAccount) {
-    return {
-      tradeType: "BUY",
-      walletAddress: transfer.toUserAccount
-    };
-  }
-
-  if (transfer.fromUserAccount) {
-    return {
-      tradeType: "SELL",
-      walletAddress: transfer.fromUserAccount
-    };
-  }
-
-  return null;
-}
-
 function getAssetSymbol(asset: HeliusAssetResponse) {
   return (
-    asset.result?.token_info?.symbol ??
     asset.result?.content?.metadata?.symbol ??
+    asset.result?.token_info?.symbol ??
     null
   );
 }
@@ -168,7 +138,7 @@ async function resolveTokenSymbol(mint: string) {
     )}`,
     {
       body: JSON.stringify({
-        id: "prowl-webhook-token-symbol",
+        id: 1,
         jsonrpc: "2.0",
         method: "getAsset",
         params: {
@@ -191,42 +161,70 @@ async function resolveTokenSymbol(mint: string) {
   return getAssetSymbol(asset);
 }
 
-function getSolAmount(transaction: HeliusTransaction, walletAddress: string) {
-  const walletNativeTransfer = (transaction.nativeTransfers ?? []).find(
-    (transfer) =>
-      transfer.fromUserAccount === walletAddress ||
-      transfer.toUserAccount === walletAddress
+function getTradeType(transaction: HeliusTransaction, walletAddress: string) {
+  const sentToken = (transaction.tokenTransfers ?? []).some(
+    (transfer) => transfer.fromUserAccount === walletAddress
   );
 
-  return Math.abs(walletNativeTransfer?.amount ?? 0) / LAMPORTS_PER_SOL;
+  if (sentToken) {
+    return "SELL";
+  }
+
+  const sentSol = (transaction.nativeTransfers ?? []).some(
+    (transfer) =>
+      transfer.fromUserAccount === walletAddress && (transfer.amount ?? 0) > 0
+  );
+
+  if (sentSol) {
+    return "BUY";
+  }
+
+  return null;
+}
+
+function getSolAmount(transaction: HeliusTransaction, walletAddress: string) {
+  const lamportsSent = (transaction.nativeTransfers ?? []).reduce(
+    (total, transfer) => {
+      if (transfer.fromUserAccount !== walletAddress) {
+        return total;
+      }
+
+      return total + (transfer.amount ?? 0);
+    },
+    0
+  );
+
+  return lamportsSent / LAMPORTS_PER_SOL;
 }
 
 async function toLiveTradeRow(
   transaction: HeliusTransaction
 ): Promise<LiveTradeRow | null> {
-  const tokenTransfer = getTradedTokenTransfer(transaction);
+  const walletAddress = transaction.feePayer;
+  const tokenMint = transaction.tokenTransfers?.[0]?.mint ?? null;
 
-  if (!transaction.signature || !tokenTransfer) {
+  if (
+    !transaction.signature ||
+    !walletAddress ||
+    !tokenMint ||
+    tokenMint === WRAPPED_SOL_MINT
+  ) {
     return null;
   }
 
-  const mint = getTokenMint(tokenTransfer);
-  const walletAndTradeType = getWalletAndTradeType(tokenTransfer);
+  const tradeType = getTradeType(transaction, walletAddress);
 
-  if (!mint || !walletAndTradeType) {
+  if (!tradeType) {
     return null;
   }
 
-  const tokenSymbol =
-    tokenTransfer.tokenSymbol ??
-    tokenTransfer.symbol ??
-    (await resolveTokenSymbol(mint));
+  const tokenSymbol = await resolveTokenSymbol(tokenMint);
 
   return {
-    wallet_address: walletAndTradeType.walletAddress,
+    wallet_address: walletAddress,
     token_symbol: tokenSymbol,
-    sol_amount: getSolAmount(transaction, walletAndTradeType.walletAddress),
-    trade_type: walletAndTradeType.tradeType,
+    sol_amount: getSolAmount(transaction, walletAddress),
+    trade_type: tradeType,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
       .toISOString(),
     signature: transaction.signature
