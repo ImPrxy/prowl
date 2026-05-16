@@ -180,11 +180,8 @@ export default function TrenchPage() {
 
         const { data, error } = await supabase
           .from("live_trades")
-          .select(
-            "signature,wallet_address,mint_address,token_symbol,sol_amount,trade_type,timestamp"
-          )
+          .select("*")
           .eq("wallet_address", walletToQuery)
-          .gte("timestamp", sessionStartedAt.toISOString())
           .order("timestamp", { ascending: false })
           .limit(50);
 
