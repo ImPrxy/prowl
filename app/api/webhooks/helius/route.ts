@@ -90,6 +90,29 @@ function normalizeTransactions(payload: unknown): HeliusTransaction[] {
   return [];
 }
 
+function logWebhookPayloadDetails(payload: unknown) {
+  const transactions = normalizeTransactions(payload);
+
+  console.log(
+    "[Helius Webhook] Full raw request body:",
+    JSON.stringify(payload, null, 2)
+  );
+  console.log("[Helius Webhook] Transaction count:", transactions.length);
+
+  transactions.forEach((transaction, index) => {
+    const label = `[Helius Webhook] Transaction ${index + 1}`;
+
+    console.log(`${label} - full transaction object:`);
+    console.log(JSON.stringify(transaction, null, 2));
+    console.log(`${label} - tokenTransfers:`);
+    console.log(JSON.stringify(transaction.tokenTransfers ?? [], null, 2));
+    console.log(`${label} - nativeTransfers:`);
+    console.log(JSON.stringify(transaction.nativeTransfers ?? [], null, 2));
+    console.log(`${label} - accountData:`);
+    console.log(JSON.stringify(transaction.accountData ?? [], null, 2));
+  });
+}
+
 function getTokenMint(transfer: TokenTransfer) {
   return transfer.mint ?? transfer.tokenMint ?? null;
 }
@@ -212,8 +235,7 @@ async function toLiveTradeRow(
 
 export async function POST(request: Request) {
   const payload = await request.json();
-
-  console.log("Raw Helius webhook payload:", JSON.stringify(payload, null, 2));
+  logWebhookPayloadDetails(payload);
 
   const rows = (
     await Promise.all(normalizeTransactions(payload).map(toLiveTradeRow))
