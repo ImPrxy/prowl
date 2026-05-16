@@ -39,6 +39,7 @@ type HeliusTransaction = {
 };
 
 type LiveTradeRow = {
+  mint_address: string;
   wallet_address: string;
   token_symbol: string | null;
   sol_amount: number;
@@ -272,6 +273,7 @@ async function toLiveTradeRow(
   const tokenSymbol = await resolveTokenSymbol(tokenMint);
 
   const row = {
+    mint_address: tokenMint,
     wallet_address: walletAddress,
     token_symbol: tokenSymbol,
     sol_amount: getSolAmount(transaction, walletAddress),

@@ -1,11 +1,10 @@
 "use client";
 
 import { Check, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ProwlNavbar } from "../prowl-navbar";
+import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
-
-const LAMPORTS_PER_SOL = 1_000_000_000;
 
 type TradeEntry = {
   id: string;
@@ -16,46 +15,20 @@ type TradeEntry = {
   timestamp: Date;
 };
 
+type LiveTradeRow = {
+  mint_address?: string | null;
+  signature: string;
+  sol_amount: number | string | null;
+  timestamp: string;
+  token_symbol?: string | null;
+  trade_type?: string | null;
+  wallet_address: string;
+};
+
 type OwlWarning = {
   id: string;
   message: string;
   timestamp: Date;
-};
-
-type HeliusTokenTransfer = {
-  fromUserAccount?: string;
-  mint?: string;
-  tokenMint?: string;
-  tokenSymbol?: string;
-  toUserAccount?: string;
-  symbol?: string;
-};
-
-type HeliusNativeTransfer = {
-  amount?: number;
-  fromUserAccount?: string;
-  toUserAccount?: string;
-};
-
-type HeliusSwapAmount = {
-  amount?: number;
-};
-
-type HeliusTransaction = {
-  feePayer?: string;
-  signature?: string;
-  timestamp?: number;
-  type?: string;
-  tokenTransfers?: HeliusTokenTransfer[];
-  nativeTransfers?: HeliusNativeTransfer[];
-  events?: {
-    swap?: {
-      nativeInput?: HeliusSwapAmount;
-      nativeOutput?: HeliusSwapAmount;
-      tokenInputs?: HeliusTokenTransfer[];
-      tokenOutputs?: HeliusTokenTransfer[];
-    };
-  };
 };
 
 const TEST_WARNING =
@@ -81,120 +54,37 @@ function formatWatchedAddress(address?: string) {
   return `${address.slice(0, 4)}...${address.slice(-4)}`;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+function getTradeToken(row: LiveTradeRow) {
+  const tokenSymbol = row.token_symbol?.trim();
+
+  if (tokenSymbol && tokenSymbol.toLowerCase() !== "unknown token") {
+    return tokenSymbol;
+  }
+
+  return row.mint_address?.slice(0, 8) ?? "No mint";
 }
 
-function getTokenTransfers(transaction: HeliusTransaction) {
-  return [
-    ...(transaction.tokenTransfers ?? []),
-    ...(transaction.events?.swap?.tokenInputs ?? []),
-    ...(transaction.events?.swap?.tokenOutputs ?? [])
-  ];
+function getTradeSide(row: LiveTradeRow): "BUY" | "SELL" {
+  return row.trade_type?.trim().toUpperCase() === "SELL" ? "SELL" : "BUY";
 }
 
-function getTokenSymbol(transaction: HeliusTransaction) {
-  for (const transfer of getTokenTransfers(transaction)) {
-    const symbol = transfer.tokenSymbol ?? transfer.symbol;
+function getTradeAmount(row: LiveTradeRow) {
+  const amount = Number(row.sol_amount);
 
-    if (symbol) {
-      return symbol;
-    }
-  }
-
-  return "Unknown token";
+  return Number.isFinite(amount) ? amount : 0;
 }
 
-function getTradeSide(
-  transaction: HeliusTransaction,
-  watchedWalletAddress: string
-): "BUY" | "SELL" {
-  const walletAddress = transaction.feePayer ?? watchedWalletAddress;
-
-  if (walletAddress) {
-    const sentToken = (transaction.tokenTransfers ?? []).some(
-      (transfer) => transfer.fromUserAccount === walletAddress
-    );
-
-    if (sentToken) {
-      return "SELL";
-    }
-
-    const sentSol = (transaction.nativeTransfers ?? []).some(
-      (transfer) =>
-        transfer.fromUserAccount === walletAddress && (transfer.amount ?? 0) > 0
-    );
-
-    if (sentSol) {
-      return "BUY";
-    }
-  }
-
-  if (typeof transaction.events?.swap?.nativeInput?.amount === "number") {
-    return "BUY";
-  }
-
-  if (typeof transaction.events?.swap?.nativeOutput?.amount === "number") {
-    return "SELL";
-  }
-
-  return "BUY";
-}
-
-function getNativeSolAmount(
-  transaction: HeliusTransaction,
-  watchedWalletAddress: string
-) {
-  const walletAddress = transaction.feePayer ?? watchedWalletAddress;
-  const lamportsSentByWallet = (transaction.nativeTransfers ?? []).reduce(
-    (total, transfer) => {
-      if (!walletAddress || transfer.fromUserAccount !== walletAddress) {
-        return total;
-      }
-
-      return total + (transfer.amount ?? 0);
-    },
-    0
-  );
-
-  if (lamportsSentByWallet > 0) {
-    return lamportsSentByWallet / LAMPORTS_PER_SOL;
-  }
-
-  const nativeSwapAmount =
-    transaction.events?.swap?.nativeInput?.amount ??
-    transaction.events?.swap?.nativeOutput?.amount;
-
-  if (typeof nativeSwapAmount === "number") {
-    return Math.abs(nativeSwapAmount) / LAMPORTS_PER_SOL;
-  }
-
-  const nativeTransferLamports = (transaction.nativeTransfers ?? []).reduce(
-    (total, transfer) => total + Math.abs(transfer.amount ?? 0),
-    0
-  );
-
-  return nativeTransferLamports / LAMPORTS_PER_SOL;
-}
-
-function parseLiveTrade(
-  transaction: HeliusTransaction,
-  watchedWalletAddress: string
-): TradeEntry | null {
-  if (!transaction.signature || transaction.type !== "SWAP") {
-    return null;
-  }
-
-  const side = getTradeSide(transaction, watchedWalletAddress);
-  const amountSol = getNativeSolAmount(transaction, watchedWalletAddress);
+function parseLiveTrade(row: LiveTradeRow): TradeEntry {
+  const side = getTradeSide(row);
+  const amountSol = getTradeAmount(row);
 
   return {
-    id: transaction.signature,
-    token: getTokenSymbol(transaction),
+    id: row.signature,
+    token: getTradeToken(row),
     amountSol,
     pnlSol: side === "SELL" ? amountSol : -amountSol,
     side,
-    timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
+    timestamp: new Date(row.timestamp)
   };
 }
 
@@ -208,8 +98,7 @@ export default function TrenchPage() {
   const [watchedWalletAddress, setWatchedWalletAddress] = useState("");
   const [walletDraft, setWalletDraft] = useState("");
   const [isEditingWallet, setIsEditingWallet] = useState(false);
-  const latestSeenSignatureRef = useRef<string | null>(null);
-  const seenSignaturesRef = useRef<Set<string>>(new Set());
+  const [sessionStartedAt, setSessionStartedAt] = useState(() => new Date());
 
   const sessionPnl = trades.reduce((total, trade) => total + trade.pnlSol, 0);
   const sessionWinRate =
@@ -222,6 +111,7 @@ export default function TrenchPage() {
     if (!watchedWalletAddress && walletAddress) {
       setWatchedWalletAddress(walletAddress);
       setWalletDraft(walletAddress);
+      setSessionStartedAt(new Date());
     }
   }, [walletAddress, watchedWalletAddress]);
 
@@ -258,6 +148,7 @@ export default function TrenchPage() {
     setWatchedWalletAddress(nextAddress);
     setWalletDraft(nextAddress);
     setIsEditingWallet(false);
+    setSessionStartedAt(new Date());
   };
 
   const resetToConnectedWallet = () => {
@@ -268,11 +159,10 @@ export default function TrenchPage() {
     setWatchedWalletAddress(walletAddress);
     setWalletDraft(walletAddress);
     setIsEditingWallet(false);
+    setSessionStartedAt(new Date());
   };
 
   useEffect(() => {
-    latestSeenSignatureRef.current = null;
-    seenSignaturesRef.current = new Set();
     setTrades([]);
 
     if (!watchedWalletAddress) {
@@ -280,88 +170,41 @@ export default function TrenchPage() {
       return;
     }
 
-    const controller = new AbortController();
+    const supabase = createSupabaseClient();
 
-    const pollTransactions = async () => {
+    const pollLiveTrades = async () => {
       try {
         setIsPollingActive(true);
 
-        const response = await fetch(
-          `/api/wallet/transactions?address=${encodeURIComponent(
-            watchedWalletAddress
-          )}`,
-          { signal: controller.signal }
-        );
-        const transactions = await response.json();
-
-        if (!response.ok || !Array.isArray(transactions)) {
-          throw new Error(
-            transactions?.error ?? "Failed to fetch live wallet transactions."
-          );
-        }
-
-        const parsedTransactions = transactions
-          .filter(isRecord)
-          .map((transaction): HeliusTransaction => transaction);
-        const latestSignature = parsedTransactions[0]?.signature;
-
-        if (!latestSeenSignatureRef.current) {
-          latestSeenSignatureRef.current = latestSignature ?? null;
-          seenSignaturesRef.current = new Set(
-            parsedTransactions
-              .map((transaction) => transaction.signature)
-              .filter((signature): signature is string => Boolean(signature))
-          );
-          return;
-        }
-
-        const newTransactions = parsedTransactions.filter((transaction) => {
-          if (!transaction.signature) {
-            return false;
-          }
-
-          return !seenSignaturesRef.current.has(transaction.signature);
-        });
-
-        if (newTransactions.length === 0) {
-          return;
-        }
-
-        newTransactions.forEach((transaction) => {
-          if (transaction.signature) {
-            seenSignaturesRef.current.add(transaction.signature);
-          }
-        });
-        latestSeenSignatureRef.current =
-          newTransactions[0]?.signature ?? latestSeenSignatureRef.current;
-
-        const newTrades = newTransactions
-          .map((transaction) =>
-            parseLiveTrade(transaction, watchedWalletAddress)
+        const { data, error } = await supabase
+          .from("live_trades")
+          .select(
+            "signature,wallet_address,mint_address,token_symbol,sol_amount,trade_type,timestamp"
           )
-          .filter((trade): trade is TradeEntry => Boolean(trade));
+          .eq("wallet_address", watchedWalletAddress)
+          .gte("timestamp", sessionStartedAt.toISOString())
+          .order("timestamp", { ascending: false })
+          .limit(50);
 
-        if (newTrades.length > 0) {
-          setTrades((currentTrades) => [...newTrades, ...currentTrades]);
+        if (error) {
+          throw error;
         }
+
+        setTrades(((data ?? []) as LiveTradeRow[]).map(parseLiveTrade));
       } catch (pollError) {
-        if (pollError instanceof DOMException && pollError.name === "AbortError") {
-          return;
-        }
-
-        console.error("Failed to poll live wallet transactions:", pollError);
+        console.error("Failed to poll live trades from Supabase:", pollError);
+        setIsPollingActive(false);
       }
     };
 
-    pollTransactions();
-    const intervalId = window.setInterval(pollTransactions, 5_000);
+    pollLiveTrades();
+    const intervalId = window.setInterval(pollLiveTrades, 3_000);
 
     return () => {
       setIsPollingActive(false);
-      controller.abort();
       window.clearInterval(intervalId);
     };
-  }, [watchedWalletAddress]);
+  }, [sessionStartedAt, watchedWalletAddress]);
 
   return (
     <main className="trenchPage">
