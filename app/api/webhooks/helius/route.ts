@@ -232,10 +232,10 @@ function getSolAmount(transaction: HeliusTransaction, walletAddress: string) {
   );
   const nativeBalanceChange = feePayerAccountData?.nativeBalanceChange ?? 0;
 
-  console.log("========== FEEPAYER NATIVE BALANCE CHANGE: ==========", {
-    nativeBalanceChange,
-    walletAddress
-  });
+  console.log(
+    "========== NATIVE BALANCE CHANGE FOR FEEPAYER: ==========",
+    nativeBalanceChange
+  );
 
   return Math.abs(nativeBalanceChange / LAMPORTS_PER_SOL);
 }
