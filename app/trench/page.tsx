@@ -16,7 +16,7 @@ type TradeEntry = {
 };
 
 type LiveTradeRow = {
-  mint_address?: string | null;
+  id?: number | string;
   signature: string;
   sol_amount: number | string | null;
   timestamp: string;
@@ -61,7 +61,7 @@ function getTradeToken(row: LiveTradeRow) {
     return tokenSymbol;
   }
 
-  return row.mint_address?.slice(0, 8) ?? "No mint";
+  return row.signature.slice(0, 8);
 }
 
 function getTradeSide(row: LiveTradeRow): "BUY" | "SELL" {
@@ -79,7 +79,7 @@ function parseLiveTrade(row: LiveTradeRow): TradeEntry {
   const amountSol = getTradeAmount(row);
 
   return {
-    id: row.signature,
+    id: String(row.id ?? row.signature),
     token: getTradeToken(row),
     amountSol,
     pnlSol: side === "SELL" ? amountSol : -amountSol,
@@ -180,7 +180,9 @@ export default function TrenchPage() {
 
         const { data, error } = await supabase
           .from("live_trades")
-          .select("*")
+          .select(
+            "id,wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature"
+          )
           .eq("wallet_address", walletToQuery)
           .order("timestamp", { ascending: false })
           .limit(50);
