@@ -13,11 +13,13 @@
     "@solana/wallet-adapter-react": "^0.15.39",
     "@solana/web3.js": "^1.98.4",
     "@supabase/supabase-js": "^2.105.4",
+    "@types/ws": "^8.18.1",
     "lucide-react": "^1.16.0",
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "ws": "^8.20.1"
   },
   "devDependencies": {
     "@types/node": "latest",

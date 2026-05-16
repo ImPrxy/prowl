@@ -3,7 +3,6 @@
 import { Check, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ProwlNavbar } from "../prowl-navbar";
-import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
 
 type TradeEntry = {
@@ -176,42 +175,34 @@ export default function TrenchPage() {
       return;
     }
 
-    const supabase = createSupabaseClient();
-    console.log("SUBSCRIBING live_trades for wallet:", walletToWatch);
+    console.log("CONNECTING wallet stream for wallet:", walletToWatch);
 
-    const channel = supabase
-      .channel("live_trades")
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          filter: `wallet_address=eq.${walletToWatch}`,
-          schema: "public",
-          table: "live_trades"
-        },
-        (payload) => {
-          const trade = parseLiveTrade(payload.new as LiveTradeRow);
+    const stream = new EventSource(
+      `/api/wallet/stream?address=${encodeURIComponent(walletToWatch)}`
+    );
 
-          if (trade.timestamp < sessionStartedAt) {
-            return;
-          }
+    stream.addEventListener("ready", () => {
+      setIsPollingActive(true);
+    });
 
-          setTrades((currentTrades) => [trade, ...currentTrades].slice(0, 50));
-        }
-      )
-      .subscribe((status, error) => {
-        if (error) {
-          console.error("SUPABASE REALTIME ERROR:", error);
-          setIsPollingActive(false);
-          return;
-        }
+    stream.addEventListener("trade", (event) => {
+      const trade = parseLiveTrade(JSON.parse(event.data) as LiveTradeRow);
 
-        setIsPollingActive(status === "SUBSCRIBED");
-      });
+      if (trade.timestamp < sessionStartedAt) {
+        return;
+      }
+
+      setTrades((currentTrades) => [trade, ...currentTrades].slice(0, 50));
+    });
+
+    stream.addEventListener("error", (event) => {
+      console.error("WALLET STREAM ERROR:", event);
+      setIsPollingActive(false);
+    });
 
     return () => {
       setIsPollingActive(false);
-      supabase.removeChannel(channel);
+      stream.close();
     };
   }, [sessionStartedAt, watchedWalletAddress]);
 
