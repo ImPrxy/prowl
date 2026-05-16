@@ -2,9 +2,15 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 
 type TokenTransfer = {
+  fromUserAccount?: string;
+  mint?: string;
   symbol?: string;
+  toUserAccount?: string;
+  tokenAmount?: number;
+  tokenMint?: string;
   tokenSymbol?: string;
 };
 
@@ -41,6 +47,19 @@ type LiveTradeRow = {
   signature: string;
 };
 
+type HeliusAssetResponse = {
+  result?: {
+    content?: {
+      metadata?: {
+        symbol?: string;
+      };
+    };
+    token_info?: {
+      symbol?: string;
+    };
+  };
+};
+
 function getSupabaseServerClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey =
@@ -71,63 +90,120 @@ function normalizeTransactions(payload: unknown): HeliusTransaction[] {
   return [];
 }
 
-function getWalletAddress(transaction: HeliusTransaction) {
-  return (
-    transaction.feePayer ??
-    transaction.nativeTransfers?.[0]?.fromUserAccount ??
-    transaction.nativeTransfers?.[0]?.toUserAccount ??
-    transaction.accountData?.[0]?.account ??
-    null
-  );
+function getTokenMint(transfer: TokenTransfer) {
+  return transfer.mint ?? transfer.tokenMint ?? null;
 }
 
-function getTokenSymbol(transaction: HeliusTransaction) {
-  const tokenTransfers = [
-    ...(transaction.tokenTransfers ?? []),
-    ...(transaction.events?.swap?.tokenInputs ?? []),
-    ...(transaction.events?.swap?.tokenOutputs ?? [])
-  ];
+function getTradedTokenTransfer(transaction: HeliusTransaction) {
+  for (const transfer of transaction.tokenTransfers ?? []) {
+    const mint = getTokenMint(transfer);
 
-  for (const transfer of tokenTransfers) {
-    const symbol = transfer.tokenSymbol ?? transfer.symbol;
-
-    if (symbol) {
-      return symbol;
+    if (mint && mint !== WRAPPED_SOL_MINT) {
+      return transfer;
     }
   }
 
   return null;
 }
 
-function getSolAmount(transaction: HeliusTransaction) {
-  const nativeSwapAmount =
-    transaction.events?.swap?.nativeInput?.amount ??
-    transaction.events?.swap?.nativeOutput?.amount;
-
-  if (typeof nativeSwapAmount === "number") {
-    return Math.abs(nativeSwapAmount) / LAMPORTS_PER_SOL;
+function getWalletAndTradeType(transfer: TokenTransfer) {
+  if (transfer.toUserAccount) {
+    return {
+      tradeType: "BUY",
+      walletAddress: transfer.toUserAccount
+    };
   }
 
-  const nativeTransferLamports = (transaction.nativeTransfers ?? []).reduce(
-    (total, transfer) => total + Math.abs(transfer.amount ?? 0),
-    0
-  );
+  if (transfer.fromUserAccount) {
+    return {
+      tradeType: "SELL",
+      walletAddress: transfer.fromUserAccount
+    };
+  }
 
-  return nativeTransferLamports / LAMPORTS_PER_SOL;
+  return null;
 }
 
-function toLiveTradeRow(transaction: HeliusTransaction): LiveTradeRow | null {
-  const walletAddress = getWalletAddress(transaction);
+function getAssetSymbol(asset: HeliusAssetResponse) {
+  return (
+    asset.result?.token_info?.symbol ??
+    asset.result?.content?.metadata?.symbol ??
+    null
+  );
+}
 
-  if (!transaction.signature || !walletAddress) {
+async function resolveTokenSymbol(mint: string) {
+  const heliusApiKey = process.env.HELIUS_API_KEY;
+
+  if (!heliusApiKey) {
     return null;
   }
 
+  const response = await fetch(
+    `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(
+      heliusApiKey
+    )}`,
+    {
+      body: JSON.stringify({
+        id: "prowl-webhook-token-symbol",
+        jsonrpc: "2.0",
+        method: "getAsset",
+        params: {
+          id: mint
+        }
+      }),
+      headers: {
+        "Content-Type": "application/json"
+      },
+      method: "POST"
+    }
+  );
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const asset = (await response.json()) as HeliusAssetResponse;
+
+  return getAssetSymbol(asset);
+}
+
+function getSolAmount(transaction: HeliusTransaction, walletAddress: string) {
+  const walletNativeTransfer = (transaction.nativeTransfers ?? []).find(
+    (transfer) =>
+      transfer.fromUserAccount === walletAddress ||
+      transfer.toUserAccount === walletAddress
+  );
+
+  return Math.abs(walletNativeTransfer?.amount ?? 0) / LAMPORTS_PER_SOL;
+}
+
+async function toLiveTradeRow(
+  transaction: HeliusTransaction
+): Promise<LiveTradeRow | null> {
+  const tokenTransfer = getTradedTokenTransfer(transaction);
+
+  if (!transaction.signature || !tokenTransfer) {
+    return null;
+  }
+
+  const mint = getTokenMint(tokenTransfer);
+  const walletAndTradeType = getWalletAndTradeType(tokenTransfer);
+
+  if (!mint || !walletAndTradeType) {
+    return null;
+  }
+
+  const tokenSymbol =
+    tokenTransfer.tokenSymbol ??
+    tokenTransfer.symbol ??
+    (await resolveTokenSymbol(mint));
+
   return {
-    wallet_address: walletAddress,
-    token_symbol: getTokenSymbol(transaction),
-    sol_amount: getSolAmount(transaction),
-    trade_type: transaction.type ?? "UNKNOWN",
+    wallet_address: walletAndTradeType.walletAddress,
+    token_symbol: tokenSymbol,
+    sol_amount: getSolAmount(transaction, walletAndTradeType.walletAddress),
+    trade_type: walletAndTradeType.tradeType,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
       .toISOString(),
     signature: transaction.signature
@@ -136,9 +212,12 @@ function toLiveTradeRow(transaction: HeliusTransaction): LiveTradeRow | null {
 
 export async function POST(request: Request) {
   const payload = await request.json();
-  const rows = normalizeTransactions(payload)
-    .map(toLiveTradeRow)
-    .filter((row): row is LiveTradeRow => Boolean(row));
+
+  console.log("Raw Helius webhook payload:", JSON.stringify(payload, null, 2));
+
+  const rows = (
+    await Promise.all(normalizeTransactions(payload).map(toLiveTradeRow))
+  ).filter((row): row is LiveTradeRow => Boolean(row));
 
   if (rows.length === 0) {
     return NextResponse.json({ received: true, stored: 0 }, { status: 200 });
