@@ -3,8 +3,8 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Project Companion",
-  description: "A minimalist wallet connection landing page"
+  title: "Prowl",
+  description: "Know your trades. Know yourself."
 };
 
 export default function RootLayout({
