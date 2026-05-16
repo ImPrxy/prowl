@@ -20,8 +20,13 @@ type NativeTransfer = {
   toUserAccount?: string;
 };
 
+type AccountData = {
+  account?: string;
+  nativeBalanceChange?: number;
+};
+
 type HeliusTransaction = {
-  accountData?: Array<{ account?: string }>;
+  accountData?: AccountData[];
   events?: {
     swap?: {
       nativeInput?: { amount?: number };
@@ -223,18 +228,17 @@ function getTradeDirection(
 }
 
 function getSolAmount(transaction: HeliusTransaction, walletAddress: string) {
-  const lamportsSent = (transaction.nativeTransfers ?? []).reduce(
-    (total, transfer) => {
-      if (transfer.fromUserAccount !== walletAddress) {
-        return total;
-      }
-
-      return total + (transfer.amount ?? 0);
-    },
-    0
+  const feePayerAccountData = (transaction.accountData ?? []).find(
+    (account) => account.account === walletAddress
   );
+  const nativeBalanceChange = feePayerAccountData?.nativeBalanceChange ?? 0;
 
-  return lamportsSent / LAMPORTS_PER_SOL;
+  console.log("========== FEEPAYER NATIVE BALANCE CHANGE: ==========", {
+    nativeBalanceChange,
+    walletAddress
+  });
+
+  return Math.abs(nativeBalanceChange / LAMPORTS_PER_SOL);
 }
 
 async function toLiveTradeRow(
@@ -308,13 +312,22 @@ export async function POST(request: Request) {
     "========== LIVE TRADE ROWS SENT TO SUPABASE: ==========",
     JSON.stringify(rows, null, 2)
   );
+  rows.forEach((row) => {
+    console.log("========== SYMBOL BEING SAVED: ==========", row.token_symbol);
+  });
 
-  const { error } = await supabase
+  const upsertResponse = await supabase
     .from("live_trades")
-    .upsert(rows, { ignoreDuplicates: false, onConflict: "signature" });
+    .upsert(rows, { ignoreDuplicates: false, onConflict: "signature" })
+    .select();
 
-  if (error) {
-    console.error("Failed to store Helius webhook trades:", error);
+  console.log(
+    "========== SUPABASE UPSERT RESPONSE: ==========",
+    JSON.stringify(upsertResponse, null, 2)
+  );
+
+  if (upsertResponse.error) {
+    console.error("Failed to store Helius webhook trades:", upsertResponse.error);
     return NextResponse.json(
       { error: "Failed to store live trades" },
       { status: 500 }
