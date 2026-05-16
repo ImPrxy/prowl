@@ -23,14 +23,18 @@ type OwlWarning = {
 };
 
 type HeliusTokenTransfer = {
+  fromUserAccount?: string;
   mint?: string;
   tokenMint?: string;
   tokenSymbol?: string;
+  toUserAccount?: string;
   symbol?: string;
 };
 
 type HeliusNativeTransfer = {
   amount?: number;
+  fromUserAccount?: string;
+  toUserAccount?: string;
 };
 
 type HeliusSwapAmount = {
@@ -38,6 +42,7 @@ type HeliusSwapAmount = {
 };
 
 type HeliusTransaction = {
+  feePayer?: string;
   signature?: string;
   timestamp?: number;
   type?: string;
@@ -100,7 +105,31 @@ function getTokenSymbol(transaction: HeliusTransaction) {
   return "Unknown token";
 }
 
-function getTradeSide(transaction: HeliusTransaction): "BUY" | "SELL" {
+function getTradeSide(
+  transaction: HeliusTransaction,
+  watchedWalletAddress: string
+): "BUY" | "SELL" {
+  const walletAddress = transaction.feePayer ?? watchedWalletAddress;
+
+  if (walletAddress) {
+    const sentToken = (transaction.tokenTransfers ?? []).some(
+      (transfer) => transfer.fromUserAccount === walletAddress
+    );
+
+    if (sentToken) {
+      return "SELL";
+    }
+
+    const sentSol = (transaction.nativeTransfers ?? []).some(
+      (transfer) =>
+        transfer.fromUserAccount === walletAddress && (transfer.amount ?? 0) > 0
+    );
+
+    if (sentSol) {
+      return "BUY";
+    }
+  }
+
   if (typeof transaction.events?.swap?.nativeInput?.amount === "number") {
     return "BUY";
   }
@@ -112,7 +141,26 @@ function getTradeSide(transaction: HeliusTransaction): "BUY" | "SELL" {
   return "BUY";
 }
 
-function getNativeSolAmount(transaction: HeliusTransaction) {
+function getNativeSolAmount(
+  transaction: HeliusTransaction,
+  watchedWalletAddress: string
+) {
+  const walletAddress = transaction.feePayer ?? watchedWalletAddress;
+  const lamportsSentByWallet = (transaction.nativeTransfers ?? []).reduce(
+    (total, transfer) => {
+      if (!walletAddress || transfer.fromUserAccount !== walletAddress) {
+        return total;
+      }
+
+      return total + (transfer.amount ?? 0);
+    },
+    0
+  );
+
+  if (lamportsSentByWallet > 0) {
+    return lamportsSentByWallet / LAMPORTS_PER_SOL;
+  }
+
   const nativeSwapAmount =
     transaction.events?.swap?.nativeInput?.amount ??
     transaction.events?.swap?.nativeOutput?.amount;
@@ -129,13 +177,16 @@ function getNativeSolAmount(transaction: HeliusTransaction) {
   return nativeTransferLamports / LAMPORTS_PER_SOL;
 }
 
-function parseLiveTrade(transaction: HeliusTransaction): TradeEntry | null {
+function parseLiveTrade(
+  transaction: HeliusTransaction,
+  watchedWalletAddress: string
+): TradeEntry | null {
   if (!transaction.signature || transaction.type !== "SWAP") {
     return null;
   }
 
-  const side = getTradeSide(transaction);
-  const amountSol = getNativeSolAmount(transaction);
+  const side = getTradeSide(transaction, watchedWalletAddress);
+  const amountSol = getNativeSolAmount(transaction, watchedWalletAddress);
 
   return {
     id: transaction.signature,
@@ -285,7 +336,9 @@ export default function TrenchPage() {
           newTransactions[0]?.signature ?? latestSeenSignatureRef.current;
 
         const newTrades = newTransactions
-          .map(parseLiveTrade)
+          .map((transaction) =>
+            parseLiveTrade(transaction, watchedWalletAddress)
+          )
           .filter((trade): trade is TradeEntry => Boolean(trade));
 
         if (newTrades.length > 0) {

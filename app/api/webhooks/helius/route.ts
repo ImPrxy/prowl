@@ -54,6 +54,11 @@ type HeliusAssetResponse = {
         symbol?: string;
       };
     };
+    mint_extensions?: {
+      metadata?: {
+        symbol?: string;
+      };
+    };
     token_info?: {
       symbol?: string;
     };
@@ -124,8 +129,9 @@ function getTokenMint(transfer: TokenTransfer) {
 
 function getAssetSymbol(asset: HeliusAssetResponse) {
   return (
-    asset.result?.content?.metadata?.symbol ??
     asset.result?.token_info?.symbol ??
+    asset.result?.content?.metadata?.symbol ??
+    asset.result?.mint_extensions?.metadata?.symbol ??
     null
   );
 }
@@ -175,7 +181,10 @@ async function resolveTokenSymbol(mint: string) {
       return null;
     }
 
-    return getAssetSymbol(asset);
+    const symbol = getAssetSymbol(asset);
+    console.log("========== DAS SYMBOL EXTRACTED: ==========", symbol);
+
+    return symbol;
   } catch (error) {
     console.error("========== DAS ERROR: ==========", error);
     return null;
@@ -262,7 +271,7 @@ async function toLiveTradeRow(
 
   const tokenSymbol = await resolveTokenSymbol(tokenMint);
 
-  return {
+  const row = {
     wallet_address: walletAddress,
     token_symbol: tokenSymbol,
     sol_amount: getSolAmount(transaction, walletAddress),
@@ -271,6 +280,13 @@ async function toLiveTradeRow(
       .toISOString(),
     signature: transaction.signature
   };
+
+  console.log(
+    "========== LIVE TRADE ROW TO UPSERT: ==========",
+    JSON.stringify(row, null, 2)
+  );
+
+  return row;
 }
 
 export async function POST(request: Request) {
@@ -286,9 +302,14 @@ export async function POST(request: Request) {
   }
 
   const supabase = getSupabaseServerClient();
+  console.log(
+    "========== LIVE TRADE ROWS SENT TO SUPABASE: ==========",
+    JSON.stringify(rows, null, 2)
+  );
+
   const { error } = await supabase
     .from("live_trades")
-    .upsert(rows, { onConflict: "signature" });
+    .upsert(rows, { ignoreDuplicates: false, onConflict: "signature" });
 
   if (error) {
     console.error("Failed to store Helius webhook trades:", error);
