@@ -162,6 +162,11 @@ export default function TrenchPage() {
     setSessionStartedAt(new Date());
   };
 
+  const restartSession = () => {
+    setTrades([]);
+    setSessionStartedAt(new Date());
+  };
+
   useEffect(() => {
     const walletToQuery = watchedWalletAddress.trim();
     setTrades([]);
@@ -192,7 +197,11 @@ export default function TrenchPage() {
           return;
         }
 
-        setTrades(((data ?? []) as LiveTradeRow[]).map(parseLiveTrade));
+        const currentSessionTrades = ((data ?? []) as LiveTradeRow[])
+          .map(parseLiveTrade)
+          .filter((trade) => trade.timestamp >= sessionStartedAt);
+
+        setTrades(currentSessionTrades);
       } catch (pollError) {
         console.error("SUPABASE ERROR:", pollError);
         setIsPollingActive(false);
@@ -300,6 +309,14 @@ export default function TrenchPage() {
               <p className="statValue">{sessionWinRate.toFixed(0)}%</p>
             </article>
           </div>
+
+          <button
+            className="restartSessionButton"
+            onClick={restartSession}
+            type="button"
+          >
+            Restart Session
+          </button>
         </section>
 
         <section className="liveFeedPanel" aria-label="Live trade feed">
