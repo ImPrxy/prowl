@@ -60,6 +60,11 @@ type HeliusAssetResponse = {
   };
 };
 
+type TradeDirectionResult = {
+  reason: string;
+  tradeType: "BUY" | "SELL";
+};
+
 function getSupabaseServerClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey =
@@ -129,45 +134,67 @@ async function resolveTokenSymbol(mint: string) {
   const heliusApiKey = process.env.HELIUS_API_KEY;
 
   if (!heliusApiKey) {
+    console.error("========== DAS ERROR: Missing HELIUS_API_KEY ==========");
     return null;
   }
 
-  const response = await fetch(
-    `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(
-      heliusApiKey
-    )}`,
-    {
-      body: JSON.stringify({
-        id: 1,
-        jsonrpc: "2.0",
-        method: "getAsset",
-        params: {
-          id: mint
-        }
-      }),
-      headers: {
-        "Content-Type": "application/json"
-      },
-      method: "POST"
+  try {
+    const response = await fetch(
+      `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(
+        heliusApiKey
+      )}`,
+      {
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          method: "getAsset",
+          params: {
+            id: mint
+          }
+        }),
+        headers: {
+          "Content-Type": "application/json"
+        },
+        method: "POST"
+      }
+    );
+
+    const asset = (await response.json()) as HeliusAssetResponse;
+
+    console.log(
+      "========== DAS API RESPONSE: ==========",
+      JSON.stringify(asset, null, 2)
+    );
+
+    if (!response.ok) {
+      console.error("========== DAS ERROR: Non-OK response ==========", {
+        mint,
+        status: response.status,
+        statusText: response.statusText
+      });
+      return null;
     }
-  );
 
-  if (!response.ok) {
+    return getAssetSymbol(asset);
+  } catch (error) {
+    console.error("========== DAS ERROR: ==========", error);
     return null;
   }
-
-  const asset = (await response.json()) as HeliusAssetResponse;
-
-  return getAssetSymbol(asset);
 }
 
-function getTradeType(transaction: HeliusTransaction, walletAddress: string) {
+function getTradeDirection(
+  transaction: HeliusTransaction,
+  walletAddress: string
+): TradeDirectionResult | null {
   const sentToken = (transaction.tokenTransfers ?? []).some(
     (transfer) => transfer.fromUserAccount === walletAddress
   );
 
   if (sentToken) {
-    return "SELL";
+    return {
+      reason: "feePayer appears as fromUserAccount in tokenTransfers",
+      tradeType: "SELL"
+    };
   }
 
   const sentSol = (transaction.nativeTransfers ?? []).some(
@@ -176,7 +203,10 @@ function getTradeType(transaction: HeliusTransaction, walletAddress: string) {
   );
 
   if (sentSol) {
-    return "BUY";
+    return {
+      reason: "feePayer appears as fromUserAccount in nativeTransfers sending SOL out",
+      tradeType: "BUY"
+    };
   }
 
   return null;
@@ -203,6 +233,9 @@ async function toLiveTradeRow(
   const walletAddress = transaction.feePayer;
   const tokenMint = transaction.tokenTransfers?.[0]?.mint ?? null;
 
+  console.log("========== FEATURE PAYER: ==========", walletAddress);
+  console.log("========== MINT ADDRESS: ==========", tokenMint);
+
   if (
     !transaction.signature ||
     !walletAddress ||
@@ -212,11 +245,20 @@ async function toLiveTradeRow(
     return null;
   }
 
-  const tradeType = getTradeType(transaction, walletAddress);
+  const tradeDirection = getTradeDirection(transaction, walletAddress);
 
-  if (!tradeType) {
+  if (!tradeDirection) {
+    console.log(
+      "========== TRADE DIRECTION: ==========",
+      "UNKNOWN - feePayer was not found sending tokens in tokenTransfers or sending SOL in nativeTransfers"
+    );
     return null;
   }
+
+  console.log(
+    "========== TRADE DIRECTION: ==========",
+    `${tradeDirection.tradeType} - ${tradeDirection.reason}`
+  );
 
   const tokenSymbol = await resolveTokenSymbol(tokenMint);
 
@@ -224,7 +266,7 @@ async function toLiveTradeRow(
     wallet_address: walletAddress,
     token_symbol: tokenSymbol,
     sol_amount: getSolAmount(transaction, walletAddress),
-    trade_type: tradeType,
+    trade_type: tradeDirection.tradeType,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
       .toISOString(),
     signature: transaction.signature
