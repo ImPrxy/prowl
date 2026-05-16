@@ -163,9 +163,10 @@ export default function TrenchPage() {
   };
 
   useEffect(() => {
+    const walletToQuery = watchedWalletAddress.trim();
     setTrades([]);
 
-    if (!watchedWalletAddress) {
+    if (!walletToQuery) {
       setIsPollingActive(false);
       return;
     }
@@ -175,24 +176,26 @@ export default function TrenchPage() {
     const pollLiveTrades = async () => {
       try {
         setIsPollingActive(true);
+        console.log("POLLING live_trades for wallet:", walletToQuery);
 
         const { data, error } = await supabase
           .from("live_trades")
           .select(
             "signature,wallet_address,mint_address,token_symbol,sol_amount,trade_type,timestamp"
           )
-          .eq("wallet_address", watchedWalletAddress)
+          .eq("wallet_address", walletToQuery)
           .gte("timestamp", sessionStartedAt.toISOString())
           .order("timestamp", { ascending: false })
           .limit(50);
 
         if (error) {
-          throw error;
+          console.error("SUPABASE ERROR:", error);
+          return;
         }
 
         setTrades(((data ?? []) as LiveTradeRow[]).map(parseLiveTrade));
       } catch (pollError) {
-        console.error("Failed to poll live trades from Supabase:", pollError);
+        console.error("SUPABASE ERROR:", pollError);
         setIsPollingActive(false);
       }
     };
