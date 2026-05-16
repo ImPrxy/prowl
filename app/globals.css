@@ -1,0 +1,1276 @@
+:root {
+  --background: #f7f3ea;
+  --background-glow: rgba(255, 255, 255, 0.58);
+  --surface: rgba(255, 250, 240, 0.42);
+  --surface-soft: rgba(255, 250, 240, 0.3);
+  --surface-strong: rgba(255, 250, 240, 0.94);
+  --border: rgba(24, 22, 18, 0.1);
+  --border-soft: rgba(24, 22, 18, 0.08);
+  --text-primary: #1b1915;
+  --text-secondary: rgba(27, 25, 21, 0.62);
+  --text-muted: rgba(27, 25, 21, 0.42);
+  --button-bg: #1b1915;
+  --button-text: #fffaf0;
+  --shadow-soft: rgba(24, 22, 18, 0.08);
+  --buy-bg: rgba(38, 94, 64, 0.1);
+  --buy-text: #265e40;
+  --sell-bg: rgba(115, 56, 47, 0.1);
+  --sell-text: #73382f;
+  --financial-positive: #16a34a;
+  --financial-negative: #dc2626;
+  --financial-neutral: var(--text-muted);
+  --logo-filter: none;
+  color: var(--text-primary);
+  background: var(--background);
+  font-family:
+    "Inter",
+    "SF Pro Display",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+html.dark {
+  --background: #131314;
+  --background-glow: rgba(255, 255, 255, 0.03);
+  --surface: #1e1e1f;
+  --surface-soft: #1a1a1b;
+  --surface-strong: #1e1e1f;
+  --border: #2a2a2b;
+  --border-soft: #262627;
+  --text-primary: #f4f1ea;
+  --text-secondary: #e8e8e8;
+  --text-muted: rgba(232, 232, 232, 0.62);
+  --button-bg: #f4f1ea;
+  --button-text: #131314;
+  --shadow-soft: rgba(0, 0, 0, 0.28);
+  --buy-bg: rgba(64, 166, 108, 0.16);
+  --buy-text: #72d69f;
+  --sell-bg: rgba(210, 86, 73, 0.16);
+  --sell-text: #ff8d80;
+  --financial-positive: #22c55e;
+  --financial-negative: #ef4444;
+  --financial-neutral: var(--text-muted);
+  --logo-filter: drop-shadow(0 0 0.55rem rgba(255, 255, 255, 0.12));
+  color: var(--text-primary);
+  background: var(--background);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background:
+    radial-gradient(circle at 50% 42%, var(--background-glow), transparent 34rem),
+    var(--background);
+}
+
+button {
+  font: inherit;
+}
+
+input {
+  font: inherit;
+}
+
+.landing {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 2rem;
+}
+
+.landingStack {
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+}
+
+.landingLogo {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.connectView {
+  animation: fadeIn 260ms ease both;
+}
+
+.fadeOut {
+  animation: fadeOut 220ms ease both;
+}
+
+.connectButton {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  padding: 1rem 1.55rem;
+  font-size: clamp(0.95rem, 1vw, 1.05rem);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  box-shadow:
+    0 1rem 2.5rem rgba(24, 22, 18, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.connectButton:hover {
+  background: #2a261f;
+  box-shadow:
+    0 1.25rem 3rem rgba(24, 22, 18, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.connectButton:focus-visible {
+  outline: 2px solid #6f5f42;
+  outline-offset: 4px;
+}
+
+.connectButton:active {
+  transform: translateY(0);
+}
+
+.connectButton:disabled {
+  cursor: wait;
+  opacity: 0.76;
+  transform: none;
+}
+
+.welcomeScreen {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 28rem);
+  animation: fadeIn 420ms ease both;
+  text-align: center;
+}
+
+.welcomeTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(2.25rem, 6vw, 4.5rem);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 0.95;
+}
+
+.welcomeForm {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  margin-top: 2rem;
+}
+
+.nicknameLabel {
+  margin-bottom: 0.9rem;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.nicknameInput {
+  width: min(100%, 18rem);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+  padding: 0.9rem 1.1rem;
+  text-align: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  outline: none;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.nicknameInput::placeholder {
+  color: var(--text-muted);
+}
+
+.nicknameInput:focus {
+  border-color: var(--text-muted);
+  box-shadow:
+    0 0 0 4px rgba(111, 95, 66, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.enterButton {
+  margin-top: 1rem;
+  padding-inline: 1.35rem;
+}
+
+.dashboard {
+  position: relative;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 2rem;
+}
+
+.dashboardNav {
+  position: absolute;
+  top: 1.35rem;
+  left: 1.35rem;
+  right: 1.35rem;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.dashboardBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.dashboardNavRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.dashboardNavLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.45rem;
+}
+
+.dashboardNavLinks {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.navTextLink {
+  position: relative;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+
+.navTextLink:hover,
+.navTextLink.active {
+  color: var(--text-primary);
+}
+
+.navTextLink.active::after {
+  position: absolute;
+  right: 0;
+  bottom: -0.35rem;
+  left: 0;
+  height: 1px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  content: "";
+}
+
+.dashboardLogo {
+  width: 40px;
+  height: 40px;
+  filter: var(--logo-filter);
+  object-fit: contain;
+}
+
+.themeToggle {
+  cursor: pointer;
+  display: grid;
+  justify-items: center;
+  gap: 0.18rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  padding: 0.42rem 0.56rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow:
+    0 0.8rem 1.8rem var(--shadow-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition:
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.themeToggle:hover {
+  border-color: var(--text-muted);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.themeToggle.active svg {
+  color: #f5c518;
+}
+
+.walletMenu {
+  position: relative;
+}
+
+.walletIndicator {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+  padding: 0.38rem 0.55rem 0.38rem 0.4rem;
+  font-size: 0.86rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  box-shadow:
+    0 0.8rem 1.8rem var(--shadow-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    transform 180ms ease;
+}
+
+.walletIndicator:hover {
+  border-color: var(--text-muted);
+  background: var(--surface-strong);
+  transform: translateY(-1px);
+}
+
+.walletAvatar {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.74), transparent 0.35rem),
+    linear-gradient(135deg, #77644a, #1b1915);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.walletChevron {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  line-height: 1;
+}
+
+.walletDropdown {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  display: grid;
+  min-width: 11rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface-strong);
+  padding: 0.35rem;
+  box-shadow:
+    0 1rem 2.2rem rgba(24, 22, 18, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+
+.walletDropdown button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--text-primary);
+  padding: 0.7rem 0.75rem;
+  text-align: left;
+  font-size: 0.86rem;
+  letter-spacing: -0.01em;
+}
+
+.walletDropdown button:hover {
+  background: var(--border-soft);
+}
+
+.loadingDashboard {
+  align-content: center;
+  gap: 1rem;
+  justify-items: center;
+}
+
+.loadingOrb {
+  width: 2.35rem;
+  height: 2.35rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow:
+    0 1rem 2.5rem rgba(24, 22, 18, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  animation: prowlPulse 1.6s ease-in-out infinite;
+}
+
+.loadingText,
+.dashboardCopy {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.96rem;
+  letter-spacing: -0.01em;
+}
+
+.dashboardPanel,
+.dashboardEmpty {
+  width: min(100%, 42rem);
+  animation: fadeIn 420ms ease both;
+  text-align: center;
+}
+
+.analyticsPanel {
+  display: grid;
+  gap: 1.35rem;
+  width: min(100%, 76rem);
+  text-align: left;
+}
+
+.redesignedPanel {
+  padding-top: 3.25rem;
+}
+
+.dashboardHeader {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.redesignedHeader {
+  align-items: start;
+}
+
+.dashboardEyebrow {
+  margin: 0 0 0.65rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dashboardTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(2.2rem, 6vw, 4.25rem);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 0.95;
+}
+
+.dashboardSubtitle {
+  margin: 0.9rem 0 0;
+  color: var(--text-secondary);
+  font-size: clamp(1rem, 2vw, 1.18rem);
+  letter-spacing: -0.02em;
+}
+
+.timeFilter {
+  display: inline-flex;
+  gap: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  padding: 0.3rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.timeFilterButton {
+  cursor: pointer;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0.55rem 0.82rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.timeFilterButton:hover {
+  color: var(--text-primary);
+}
+
+.timeFilterButton.selected {
+  background: var(--button-bg);
+  color: var(--button-text);
+  box-shadow: 0 0.55rem 1.2rem rgba(24, 22, 18, 0.12);
+}
+
+.dashboardPanel > .dashboardCopy,
+.dashboardEmpty > .dashboardCopy {
+  margin-top: 1.25rem;
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.statCard {
+  border: 1px solid var(--border);
+  border-radius: 1.35rem;
+  background: var(--surface);
+  padding: 1.1rem;
+  box-shadow:
+    0 1rem 2.4rem rgba(24, 22, 18, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.statCard.loading {
+  animation: statPulse 1.2s ease-in-out infinite;
+}
+
+.statCard.loading .statValue {
+  opacity: 0.48;
+}
+
+.statLabel,
+.statValue,
+.sectionTitle,
+.sectionSubtitle {
+  margin: 0;
+}
+
+.statLabel {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.statValue {
+  margin-top: 0.65rem;
+  color: var(--text-primary);
+  font-size: clamp(1.12rem, 2vw, 1.7rem);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+}
+
+.financialPositive {
+  color: var(--financial-positive);
+}
+
+.financialNegative {
+  color: var(--financial-negative);
+}
+
+.financialNeutral {
+  color: var(--financial-neutral);
+}
+
+html.dark .financialPositive,
+html.dark .financialNegative {
+  text-shadow: 0 0 12px currentColor;
+}
+
+.chartsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.chartCard {
+  border: 1px solid var(--border);
+  border-radius: 1.45rem;
+  background: var(--surface-soft);
+  padding: 1rem;
+  box-shadow:
+    0 1rem 2.4rem rgba(24, 22, 18, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.chartHeader {
+  padding: 0 0.1rem 0.8rem;
+}
+
+.chartFrame {
+  height: 15rem;
+}
+
+html.dark .financialChartLine.financialPositive .recharts-area-curve {
+  filter: drop-shadow(0 0 7px var(--financial-positive));
+}
+
+html.dark .financialChartLine.financialNegative .recharts-area-curve {
+  filter: drop-shadow(0 0 7px var(--financial-negative));
+}
+
+.tradesSection {
+  border: 1px solid var(--border-soft);
+  border-radius: 1.6rem;
+  background: var(--surface-soft);
+  padding: 1rem;
+}
+
+.compactTradesSection {
+  padding: 0.95rem;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0.25rem 0.9rem;
+}
+
+.sectionTitle {
+  color: var(--text-primary);
+  font-size: 1.08rem;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.sectionSubtitle {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.viewAllButton {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.viewAllButton:hover {
+  color: var(--text-primary);
+}
+
+.tradeTable {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.tradeTableHeader,
+.tradeTableRow {
+  display: grid;
+  grid-template-columns: 1.15fr 1.55fr 1fr 4.25rem;
+  align-items: center;
+  gap: 1rem;
+}
+
+.tradeTableHeader {
+  padding: 0 0.8rem 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.tradeTableRow {
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  background: var(--surface);
+  padding: 0.78rem 0.8rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46);
+}
+
+.tradeBadge {
+  justify-self: start;
+  border-radius: 999px;
+  padding: 0.32rem 0.58rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.tradeBadge.buy {
+  background: var(--buy-bg);
+  color: var(--buy-text);
+}
+
+.tradeBadge.sell {
+  background: var(--sell-bg);
+  color: var(--sell-text);
+}
+
+.prowlNotesCard {
+  display: grid;
+  gap: 0.95rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 1.6rem;
+  background: var(--surface-soft);
+  padding: 1rem;
+  box-shadow:
+    0 1rem 2.4rem rgba(24, 22, 18, 0.035),
+    inset 0 1px 0 rgba(255, 255, 255, 0.46);
+}
+
+.prowlNotesHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.2rem 0.25rem 0;
+}
+
+.prowlNotesIcon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 1rem;
+}
+
+.prowlNotesList {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.prowlNoteItem {
+  min-height: 3.6rem;
+  margin: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--text-secondary);
+  padding: 0.9rem 1rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46);
+}
+
+.tradeList {
+  display: grid;
+  gap: 0.7rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tradeItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 1.2rem;
+  background: var(--surface);
+  padding: 1rem 1.1rem;
+  text-align: left;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46);
+}
+
+.tradeDate,
+.tradeAmount,
+.tradeToken,
+.tradeSignature {
+  margin: 0;
+}
+
+.tradeToken,
+.tradeAmount {
+  color: var(--text-primary);
+  font-size: 0.98rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.tradeDate {
+  margin-top: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  letter-spacing: -0.01em;
+}
+
+.tradeSignature {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.trenchPage {
+  position: relative;
+  min-height: 100svh;
+  background: var(--background);
+  padding: 7rem 2rem 2rem;
+}
+
+.watchingWalletBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  width: min(100%, 76rem);
+  margin: 0 auto 1rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  padding: 0.45rem 0.55rem 0.45rem 0.85rem;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  letter-spacing: -0.01em;
+  box-shadow:
+    0 0.8rem 1.8rem var(--shadow-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.watchingWalletDisplay,
+.watchingWalletForm {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.watchingWalletDisplay span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watchingWalletLabel {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.watchingWalletInput {
+  width: min(52vw, 28rem);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+  padding: 0.45rem 0.7rem;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.watchingWalletEdit,
+.watchingWalletConfirm,
+.resetWatchedWallet {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.watchingWalletEdit,
+.watchingWalletConfirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.watchingWalletEdit {
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  padding: 0.35rem;
+}
+
+.watchingWalletConfirm {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  padding: 0.45rem 0.65rem;
+}
+
+.resetWatchedWallet {
+  padding: 0.25rem 0.45rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18rem;
+}
+
+.watchingWalletEdit:hover,
+.resetWatchedWallet:hover {
+  color: var(--text-primary);
+}
+
+.trenchLayout {
+  display: grid;
+  grid-template-columns: minmax(18rem, 0.85fr) minmax(24rem, 1.45fr);
+  gap: 1rem;
+  width: min(100%, 76rem);
+  margin: 0 auto;
+}
+
+.owlCompanionCard,
+.liveFeedPanel {
+  border: 1px solid var(--border-soft);
+  border-radius: 1.6rem;
+  background: var(--surface-soft);
+  box-shadow:
+    0 1rem 2.4rem rgba(24, 22, 18, 0.035),
+    inset 0 1px 0 rgba(255, 255, 255, 0.46);
+}
+
+.owlCompanionCard {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 1.25rem;
+  min-height: 38rem;
+  padding: 2.25rem 1rem;
+}
+
+.owlStage {
+  position: relative;
+  display: grid;
+  min-height: 12rem;
+  place-items: end center;
+}
+
+.trenchOwl {
+  width: 120px;
+  height: 120px;
+  filter: var(--logo-filter);
+  object-fit: contain;
+  animation: owlFloat 4.8s ease-in-out infinite;
+  transform-origin: center;
+  transition: transform 220ms ease;
+}
+
+.trenchOwl.alerting {
+  animation:
+    owlFloat 4.8s ease-in-out infinite,
+    owlAlert 520ms ease;
+}
+
+.owlSpeechBubble {
+  position: absolute;
+  bottom: calc(100% - 1.2rem);
+  left: 50%;
+  width: min(20rem, 78vw);
+  border: 1px solid var(--border);
+  border-radius: 1.1rem;
+  background: var(--surface-strong);
+  color: var(--text-primary);
+  padding: 0.9rem 1rem;
+  box-shadow:
+    0 1rem 2.2rem rgba(24, 22, 18, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  text-align: center;
+  transform: translateX(-50%);
+  animation: speechBubbleIn 260ms ease both;
+}
+
+.watchingText,
+.emptyFeedText {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
+}
+
+.sessionStatsGrid {
+  display: grid;
+  gap: 0.65rem;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.sessionStatCard {
+  border: 1px solid var(--border-soft);
+  border-radius: 1.1rem;
+  background: var(--surface);
+  padding: 0.9rem 1rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46);
+}
+
+.liveFeedPanel {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-height: 38rem;
+  padding: 1rem;
+}
+
+.liveFeedTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.liveStatusDot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+
+.liveStatusDot.active {
+  background: var(--financial-positive);
+  opacity: 1;
+  animation: liveStatusPulse 1.4s ease-in-out infinite;
+}
+
+.liveTradeList,
+.warningList {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.liveTradeList {
+  min-height: 19rem;
+}
+
+.liveTradeEntry {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 1rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  background: var(--surface);
+  padding: 0.85rem 0.9rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46);
+  animation: tradeSlideIn 320ms ease both;
+}
+
+.warningsPanel {
+  display: grid;
+  gap: 0.35rem;
+  border-top: 1px solid var(--border-soft);
+  padding-top: 1rem;
+}
+
+.warningItem {
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  background: var(--surface);
+  padding: 0.85rem 0.9rem;
+}
+
+.warningItem p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.warningItem time {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+@media (max-width: 760px) {
+  .dashboard {
+    padding: 1.25rem;
+  }
+
+  .dashboardNav {
+    top: 1rem;
+    left: 1rem;
+    right: 1rem;
+  }
+
+  .dashboardNavLeft {
+    gap: 0.85rem;
+  }
+
+  .dashboardNavLinks {
+    gap: 0.7rem;
+  }
+
+  .dashboardHeader {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .timeFilter {
+    justify-self: start;
+  }
+
+  .statsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chartsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .tradeTableHeader {
+    display: none;
+  }
+
+  .tradeTableRow {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+
+  .trenchPage {
+    padding: 6rem 1.25rem 1.25rem;
+  }
+
+  .watchingWalletBar,
+  .watchingWalletForm {
+    align-items: stretch;
+    border-radius: 1rem;
+    flex-direction: column;
+  }
+
+  .watchingWalletInput {
+    width: 100%;
+  }
+
+  .trenchLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .owlCompanionCard,
+  .liveFeedPanel {
+    min-height: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .statsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .tradeItem {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+}
+
+@keyframes prowlPulse {
+  0%,
+  100% {
+    opacity: 0.54;
+    transform: scale(0.92);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes statPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes owlFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-0.7rem);
+  }
+}
+
+@keyframes owlAlert {
+  0%,
+  100% {
+    scale: 1;
+  }
+
+  45% {
+    scale: 1.08;
+  }
+}
+
+@keyframes speechBubbleIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0.4rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes tradeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes liveStatusPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--financial-positive) 42%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--financial-positive) 0%, transparent);
+  }
+}
