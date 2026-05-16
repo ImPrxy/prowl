@@ -168,52 +168,50 @@ export default function TrenchPage() {
   };
 
   useEffect(() => {
-    const walletToQuery = watchedWalletAddress.trim();
+    const walletToWatch = watchedWalletAddress.trim();
     setTrades([]);
 
-    if (!walletToQuery) {
+    if (!walletToWatch) {
       setIsPollingActive(false);
       return;
     }
 
     const supabase = createSupabaseClient();
+    console.log("SUBSCRIBING live_trades for wallet:", walletToWatch);
 
-    const pollLiveTrades = async () => {
-      try {
-        setIsPollingActive(true);
-        console.log("POLLING live_trades for wallet:", walletToQuery);
+    const channel = supabase
+      .channel("live_trades")
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          filter: `wallet_address=eq.${walletToWatch}`,
+          schema: "public",
+          table: "live_trades"
+        },
+        (payload) => {
+          const trade = parseLiveTrade(payload.new as LiveTradeRow);
 
-        const { data, error } = await supabase
-          .from("live_trades")
-          .select(
-            "id,wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature"
-          )
-          .eq("wallet_address", walletToQuery)
-          .order("timestamp", { ascending: false })
-          .limit(50);
+          if (trade.timestamp < sessionStartedAt) {
+            return;
+          }
 
+          setTrades((currentTrades) => [trade, ...currentTrades].slice(0, 50));
+        }
+      )
+      .subscribe((status, error) => {
         if (error) {
-          console.error("SUPABASE ERROR:", error);
+          console.error("SUPABASE REALTIME ERROR:", error);
+          setIsPollingActive(false);
           return;
         }
 
-        const currentSessionTrades = ((data ?? []) as LiveTradeRow[])
-          .map(parseLiveTrade)
-          .filter((trade) => trade.timestamp >= sessionStartedAt);
-
-        setTrades(currentSessionTrades);
-      } catch (pollError) {
-        console.error("SUPABASE ERROR:", pollError);
-        setIsPollingActive(false);
-      }
-    };
-
-    pollLiveTrades();
-    const intervalId = window.setInterval(pollLiveTrades, 3_000);
+        setIsPollingActive(status === "SUBSCRIBED");
+      });
 
     return () => {
       setIsPollingActive(false);
-      window.clearInterval(intervalId);
+      supabase.removeChannel(channel);
     };
   }, [sessionStartedAt, watchedWalletAddress]);
 
