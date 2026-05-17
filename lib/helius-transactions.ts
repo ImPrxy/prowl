@@ -53,6 +53,8 @@ export type CleanTrade = {
   signature: string;
   timestamp: number | null;
   type: string;
+  side: "BUY" | "SELL" | null;
+  tokenMint: string | null;
   tokenSymbol: string | null;
   nativeSolAmount: number;
 };
@@ -172,6 +174,18 @@ function getNativeSolAmount(transaction: HeliusTransaction) {
   return nativeTransferLamports / LAMPORTS_PER_SOL;
 }
 
+function getTradeSide(transaction: HeliusTransaction): "BUY" | "SELL" | null {
+  if (typeof transaction.events?.swap?.nativeInput?.amount === "number") {
+    return "BUY";
+  }
+
+  if (typeof transaction.events?.swap?.nativeOutput?.amount === "number") {
+    return "SELL";
+  }
+
+  return null;
+}
+
 export async function parseHeliusTrades(
   rawTransactions: unknown,
   heliusApiKey: string
@@ -197,6 +211,8 @@ export async function parseHeliusTrades(
         signature: transaction.signature ?? "",
         timestamp: transaction.timestamp ?? null,
         type: transaction.type ?? "SWAP",
+        side: getTradeSide(transaction),
+        tokenMint: mint,
         tokenSymbol,
         nativeSolAmount: getNativeSolAmount(transaction)
       };
