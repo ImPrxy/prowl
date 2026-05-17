@@ -16,6 +16,14 @@ type TradeEntry = {
   tokenAmount?: number | null;
 };
 
+type ClosedPosition = {
+  buy: TradeEntry;
+  loss: boolean;
+  pnlSol: number;
+  sell: TradeEntry;
+  win: boolean;
+};
+
 type LiveTradeRow = {
   id?: number | string;
   signature: string;
@@ -143,7 +151,7 @@ function buildOpenPositions(
     }
 
     const openBuys = openBuysByToken.get(trade.token) ?? [];
-    openBuys.shift();
+    openBuys.pop();
     openBuysByToken.set(trade.token, openBuys);
   }
 
@@ -179,6 +187,44 @@ function buildOpenPositions(
     });
 }
 
+function getClosedPositions(trades: TradeEntry[]) {
+  const openBuysByToken = new Map<string, TradeEntry[]>();
+  const closedPositions: ClosedPosition[] = [];
+  const sortedTrades = [...trades].sort(
+    (a, b) => a.timestamp.getTime() - b.timestamp.getTime()
+  );
+
+  for (const trade of sortedTrades) {
+    if (trade.side === "BUY") {
+      openBuysByToken.set(trade.token, [
+        ...(openBuysByToken.get(trade.token) ?? []),
+        trade
+      ]);
+      continue;
+    }
+
+    const openBuys = openBuysByToken.get(trade.token) ?? [];
+    const matchingBuy = openBuys.pop();
+    openBuysByToken.set(trade.token, openBuys);
+
+    if (!matchingBuy) {
+      continue;
+    }
+
+    const pnlSol = trade.amountSol - matchingBuy.amountSol;
+
+    closedPositions.push({
+      buy: matchingBuy,
+      loss: pnlSol < 0,
+      pnlSol,
+      sell: trade,
+      win: pnlSol > 0
+    });
+  }
+
+  return closedPositions;
+}
+
 export default function TrenchPage() {
   const { walletAddress } = useWalletProfile();
   const [trades, setTrades] = useState<TradeEntry[]>([]);
@@ -195,14 +241,17 @@ export default function TrenchPage() {
   const [patterns, setPatterns] = useState<WalletPatterns>();
   const warningTimerRef = useRef<number | undefined>(undefined);
   const patternsRef = useRef<WalletPatterns | undefined>(undefined);
-  const sessionPnlRef = useRef(0);
-  const tradesRef = useRef<TradeEntry[]>([]);
 
-  const sessionPnl = trades.reduce((total, trade) => total + trade.pnlSol, 0);
+  const closedPositions = useMemo(() => getClosedPositions(trades), [trades]);
+  const sessionPnl = closedPositions.reduce(
+    (total, position) => total + position.pnlSol,
+    0
+  );
   const sessionWinRate =
-    trades.length === 0
+    closedPositions.length === 0
       ? 0
-      : (trades.filter((trade) => trade.pnlSol > 0).length / trades.length) *
+      : (closedPositions.filter((position) => position.win).length /
+          closedPositions.length) *
         100;
   const currentPositions = useMemo(
     () => buildOpenPositions(trades, tokenPrices, now),
@@ -233,14 +282,6 @@ export default function TrenchPage() {
   useEffect(() => {
     patternsRef.current = patterns;
   }, [patterns]);
-
-  useEffect(() => {
-    sessionPnlRef.current = sessionPnl;
-  }, [sessionPnl]);
-
-  useEffect(() => {
-    tradesRef.current = trades;
-  }, [trades]);
 
   useEffect(() => {
     if (!watchedWalletAddress && walletAddress) {
@@ -312,6 +353,15 @@ export default function TrenchPage() {
   ) => {
     const averageBuySize =
       patternsRef.current?.patterns?.buySizeStats?.averageBuySizeSol ?? 0;
+    const previousClosedPositions = getClosedPositions(previousTrades).sort(
+      (a, b) => b.sell.timestamp.getTime() - a.sell.timestamp.getTime()
+    );
+    const nextTrades = [trade, ...previousTrades];
+    const nextClosedPositions = getClosedPositions(nextTrades);
+    const nextSessionPnl = nextClosedPositions.reduce(
+      (total, position) => total + position.pnlSol,
+      0
+    );
 
     if (
       trade.side === "BUY" &&
@@ -323,14 +373,18 @@ export default function TrenchPage() {
 
     if (
       trade.side === "BUY" &&
-      previousTrades.length >= 3 &&
-      previousTrades.slice(0, 3).every((previousTrade) => previousTrade.pnlSol < 0)
+      previousClosedPositions.length >= 3 &&
+      previousClosedPositions.slice(0, 3).every((position) => position.loss)
     ) {
       return "Possible revenge trade detected — your last 3 trades were losses";
     }
 
-    if (previousTrades.length + 1 > 15) {
-      return `You have made ${previousTrades.length + 1} trades this session — overtrading detected, your win rate drops significantly above 10 trades per hour`;
+    if (
+      trade.side === "SELL" &&
+      nextClosedPositions.length > previousClosedPositions.length &&
+      nextClosedPositions.length > 15
+    ) {
+      return `You have made ${nextClosedPositions.length} trades this session — overtrading detected, your win rate drops significantly above 10 trades per hour`;
     }
 
     const previousSameTokenSell = previousTrades.find(
@@ -345,9 +399,11 @@ export default function TrenchPage() {
       return "Re-entering a token you just sold — this pattern has a low win rate historically";
     }
 
-    const nextSessionPnl = sessionPnlRef.current + trade.pnlSol;
-
-    if (nextSessionPnl < -5) {
+    if (
+      trade.side === "SELL" &&
+      nextClosedPositions.length > previousClosedPositions.length &&
+      nextSessionPnl < -5
+    ) {
       return `You are down ${Math.abs(nextSessionPnl).toFixed(2)} SOL this session — consider taking a break`;
     }
 
@@ -647,7 +703,7 @@ export default function TrenchPage() {
             </article>
             <article className="sessionStatCard">
               <p className="statLabel">Trades This Session</p>
-              <p className="statValue">{trades.length}</p>
+              <p className="statValue">{closedPositions.length}</p>
             </article>
             <article className="sessionStatCard">
               <p className="statLabel">Session Win Rate</p>
