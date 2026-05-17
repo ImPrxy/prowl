@@ -220,38 +220,40 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   ).length;
   const panicSellRate =
     tokensTradedTotal === 0 ? 0 : (panicSells / tokensTradedTotal) * 100;
-  const buckets = [
-    {
-      description: "under $100",
-      label: "small",
-      tokens: tokenData.filter((token) => getTotalBuyUsd(token) < 100)
-    },
-    {
-      description: "$100-$500",
-      label: "medium",
-      tokens: tokenData.filter((token) => {
-        const buyUsd = getTotalBuyUsd(token);
-        return buyUsd >= 100 && buyUsd <= 500;
-      })
-    },
-    {
-      description: "over $500",
-      label: "large",
-      tokens: tokenData.filter((token) => getTotalBuyUsd(token) > 500)
-    }
-  ].map((bucket) => {
-    const wins = bucket.tokens.filter((token) => getPnlUsd(token) > 0).length;
-
-    return {
-      ...bucket,
-      winRate: bucket.tokens.length === 0 ? 0 : (wins / bucket.tokens.length) * 100
-    };
+  const small = tokenData.filter((token) => getTotalBuyUsd(token) < 100);
+  const medium = tokenData.filter((token) => {
+    const buyUsd = getTotalBuyUsd(token);
+    return buyUsd >= 100 && buyUsd <= 500;
   });
-  const eligibleBuckets = buckets.filter(
-    (bucket) => bucket.tokens.length >= MIN_BUCKET_SAMPLE_SIZE
+  const large = tokenData.filter((token) => getTotalBuyUsd(token) > 500);
+  const getBucketWinRate = (bucket: TokenStats[]) => {
+    if (bucket.length < MIN_BUCKET_SAMPLE_SIZE) {
+      return null;
+    }
+
+    const wins = bucket.filter((token) => getPnlUsd(token) > 0).length;
+
+    return ((wins / bucket.length) * 100).toFixed(1);
+  };
+  const smallRate = getBucketWinRate(small);
+  const mediumRate = getBucketWinRate(medium);
+  const largeRate = getBucketWinRate(large);
+  const validBuckets = [
+    { label: "small", range: "under $100", rate: smallRate },
+    { label: "medium", range: "$100-$500", rate: mediumRate },
+    { label: "large", range: "over $500", rate: largeRate }
+  ].filter(
+    (bucket): bucket is { label: string; range: string; rate: string } =>
+      bucket.rate !== null
   );
   const bestBucket =
-    eligibleBuckets.sort((a, b) => b.winRate - a.winRate)[0] ?? null;
+    validBuckets.length === 0
+      ? null
+      : validBuckets.reduce((best, bucket) =>
+          Number.parseFloat(best.rate) > Number.parseFloat(bucket.rate)
+            ? best
+            : bucket
+        );
   const sortedTokens = [...tokenData].sort(
     (a, b) => getTradeRecency(a) - getTradeRecency(b)
   );
@@ -325,28 +327,27 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
     hasEnoughData(10)
       ? {
           label: "HOW YOU HOLD",
-          main: `You hold winners for ${formatMinutes(
-            avgWinnerHoldTime
-          )} and cut losers at ${formatMinutes(avgLoserHoldTime)}`,
+          main:
+            losers.length === 0
+              ? `You hold your winners for ${formatMinutes(avgWinnerHoldTime)}`
+              : `You hold winners for ${formatMinutes(
+                  avgWinnerHoldTime
+                )} and cut losers at ${formatMinutes(avgLoserHoldTime)}`,
           sub:
-            avgWinnerHoldTime !== null &&
-            avgLoserHoldTime !== null &&
-            avgWinnerHoldTime < avgLoserHoldTime
+            losers.length === 0
+              ? "No losing trades to compare against yet — come back as your history grows"
+              : avgWinnerHoldTime !== null &&
+                  avgLoserHoldTime !== null &&
+                  avgWinnerHoldTime < avgLoserHoldTime
               ? "You're cutting winners early and holding losers too long"
               : "You're letting winners run — that's disciplined"
         }
       : null,
-    hasEnoughData(15)
+    hasEnoughData(15) && bestBucket
       ? {
           label: "WHERE YOU PERFORM",
-          main: bestBucket
-            ? `Your win rate is highest on ${bestBucket.label} positions`
-            : "Not enough data yet",
-          sub: bestBucket
-            ? `${bestBucket.winRate.toFixed(1)}% win rate when you size ${
-                bestBucket.description
-              }`
-            : "Each position size needs at least 5 tokens before Prowl calls it."
+          main: `Your win rate is highest on ${bestBucket.label} positions`,
+          sub: `${bestBucket.rate}% win rate when you size ${bestBucket.range}`
         }
       : null,
     entryInsight,
