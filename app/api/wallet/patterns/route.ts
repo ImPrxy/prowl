@@ -4,11 +4,14 @@ type TradeSide = "BUY" | "SELL";
 
 type AnalysisTrade = {
   nativeSolAmount?: number;
+  sol_amount?: number;
   signature?: string;
   side?: TradeSide | null;
   timestamp?: number | null;
   tokenMint?: string | null;
+  token_mint?: string | null;
   tokenSymbol?: string | null;
+  token_symbol?: string | null;
 };
 
 type Position = {
@@ -17,6 +20,8 @@ type Position = {
   sellAmount: number;
   sellTimestamp: number;
   tokenKey: string;
+  tokenMint: string | null;
+  tokenSymbol: string;
 };
 
 type PositionOutcome = Position & {
@@ -55,7 +60,27 @@ function average(values: number[]) {
 }
 
 function getTokenKey(trade: AnalysisTrade) {
-  return trade.tokenMint ?? trade.tokenSymbol ?? "unknown-token";
+  return getTokenSymbol(trade);
+}
+
+function getTokenMint(trade: AnalysisTrade) {
+  return trade.tokenMint ?? trade.token_mint ?? null;
+}
+
+function getTokenSymbol(trade: AnalysisTrade) {
+  return trade.tokenSymbol ?? trade.token_symbol ?? "unknown-token";
+}
+
+function getTradeAmount(trade: AnalysisTrade) {
+  const amount = trade.nativeSolAmount ?? trade.sol_amount ?? 0;
+
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function getTradeSide(trade: AnalysisTrade): TradeSide | null {
+  const side = trade.side?.toUpperCase();
+
+  return side === "BUY" || side === "SELL" ? side : null;
 }
 
 function getTimestamp(trade: AnalysisTrade) {
@@ -69,40 +94,48 @@ function toSortedTrades(trades: AnalysisTrade[]) {
 }
 
 function pairPositions(trades: AnalysisTrade[]) {
-  const openBuys = new Map<string, AnalysisTrade[]>();
+  const tradesByToken = new Map<string, AnalysisTrade[]>();
   const positions: Position[] = [];
 
   for (const trade of trades) {
-    const timestamp = getTimestamp(trade);
-    const amount = trade.nativeSolAmount ?? 0;
-
-    if (!timestamp || amount <= 0 || !trade.side) {
-      continue;
-    }
-
     const tokenKey = getTokenKey(trade);
+    tradesByToken.set(tokenKey, [...(tradesByToken.get(tokenKey) ?? []), trade]);
+  }
 
-    if (trade.side === "BUY") {
-      openBuys.set(tokenKey, [...(openBuys.get(tokenKey) ?? []), trade]);
+  for (const [tokenKey, tokenTrades] of tradesByToken.entries()) {
+    const openBuys: AnalysisTrade[] = [];
+    const sortedTokenTrades = toSortedTrades(tokenTrades);
+
+    for (const trade of sortedTokenTrades) {
+    const timestamp = getTimestamp(trade);
+      const amount = getTradeAmount(trade);
+      const side = getTradeSide(trade);
+
+      if (!timestamp || amount <= 0 || !side) {
       continue;
     }
 
-    const buysForToken = openBuys.get(tokenKey) ?? [];
-    const matchingBuy = buysForToken.shift();
+      if (side === "BUY") {
+        openBuys.push(trade);
+      continue;
+    }
+
+      const matchingBuy = openBuys.shift();
 
     if (!matchingBuy) {
       continue;
     }
 
-    openBuys.set(tokenKey, buysForToken);
-
     positions.push({
-      buyAmount: matchingBuy.nativeSolAmount ?? 0,
+        buyAmount: getTradeAmount(matchingBuy),
       buyTimestamp: getTimestamp(matchingBuy) ?? timestamp,
       sellAmount: amount,
       sellTimestamp: timestamp,
-      tokenKey
+        tokenKey,
+        tokenMint: getTokenMint(trade) ?? getTokenMint(matchingBuy),
+        tokenSymbol: getTokenSymbol(trade)
     });
+    }
   }
 
   return positions;
@@ -159,8 +192,7 @@ function getRevengeTradingScore(
     if (
       previousTimestamp &&
       losingSellTimes.has(previousTimestamp) &&
-      (currentTrade.nativeSolAmount ?? 0) >
-        (previousTrade.nativeSolAmount ?? 0)
+      getTradeAmount(currentTrade) > getTradeAmount(previousTrade)
     ) {
       revengeTradeCount += 1;
     }
@@ -258,10 +290,11 @@ function getWinRateByHour(outcomes: PositionOutcome[]) {
 function getNewTokenWinRate(outcomes: PositionOutcome[]) {
   const groups = {
     new: outcomes.filter((outcome) =>
-      outcome.tokenKey.toLowerCase().includes("pump")
+      (outcome.tokenMint ?? outcome.tokenSymbol).toLowerCase().includes("pump")
     ),
     old: outcomes.filter(
-      (outcome) => !outcome.tokenKey.toLowerCase().includes("pump")
+      (outcome) =>
+        !(outcome.tokenMint ?? outcome.tokenSymbol).toLowerCase().includes("pump")
     )
   };
 
