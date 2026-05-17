@@ -420,7 +420,9 @@ export function LandingPage() {
           nickname: existingNickname,
           walletAddress: connectedPublicKey
         });
-        transitionHeroOut(() => router.push(getOnboardingDestination(profile)));
+        // TODO: restore after testing
+        // transitionHeroOut(() => router.push(getOnboardingDestination(profile)));
+        transitionHeroOut(() => router.push("/onboarding"));
         return;
       }
 
@@ -459,18 +461,21 @@ export function LandingPage() {
         throw error;
       }
 
-      const { data: savedProfile, error: profileError } = await supabase
-        .from("users")
-        .select("has_completed_onboarding")
-        .eq("wallet_address", walletAddress)
-        .maybeSingle();
-
-      if (profileError) {
-        throw profileError;
-      }
+      // TODO: restore after testing
+      // const { data: savedProfile, error: profileError } = await supabase
+      //   .from("users")
+      //   .select("has_completed_onboarding")
+      //   .eq("wallet_address", walletAddress)
+      //   .maybeSingle();
+      //
+      // if (profileError) {
+      //   throw profileError;
+      // }
 
       setProfile({ nickname: submittedNickname, walletAddress });
-      router.push(getOnboardingDestination(savedProfile as UserProfileRow | null));
+      // TODO: restore after testing
+      // router.push(getOnboardingDestination(savedProfile as UserProfileRow | null));
+      router.push("/onboarding");
     } catch (error) {
       console.error("Failed to save profile:", error);
     } finally {
