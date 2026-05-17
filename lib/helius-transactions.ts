@@ -4,6 +4,7 @@ const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 type JsonRecord = Record<string, unknown>;
 
 type HeliusTokenTransfer = {
+  fromUserAccount?: string;
   mint?: string;
   tokenMint?: string;
   tokenSymbol?: string;
@@ -25,7 +26,14 @@ type HeliusSwapEvent = {
   tokenOutputs?: HeliusTokenTransfer[];
 };
 
+type HeliusAccountData = {
+  account?: string;
+  nativeBalanceChange?: number;
+};
+
 type HeliusTransaction = {
+  accountData?: HeliusAccountData[];
+  feePayer?: string;
   signature?: string;
   timestamp?: number;
   type?: string;
@@ -153,7 +161,27 @@ async function resolveTokenSymbol(
   return symbol;
 }
 
+function getFeePayerNativeBalanceChange(transaction: HeliusTransaction) {
+  if (!transaction.feePayer) {
+    return null;
+  }
+
+  const feePayerAccountData = (transaction.accountData ?? []).find(
+    (accountData) => accountData.account === transaction.feePayer
+  );
+
+  return typeof feePayerAccountData?.nativeBalanceChange === "number"
+    ? feePayerAccountData.nativeBalanceChange
+    : null;
+}
+
 function getNativeSolAmount(transaction: HeliusTransaction) {
+  const nativeBalanceChange = getFeePayerNativeBalanceChange(transaction);
+
+  if (typeof nativeBalanceChange === "number") {
+    return Math.abs(nativeBalanceChange / LAMPORTS_PER_SOL);
+  }
+
   const nativeSwapAmounts = [
     transaction.events?.swap?.nativeInput?.amount,
     transaction.events?.swap?.nativeOutput?.amount
@@ -175,6 +203,21 @@ function getNativeSolAmount(transaction: HeliusTransaction) {
 }
 
 function getTradeSide(transaction: HeliusTransaction): "BUY" | "SELL" | null {
+  const nativeBalanceChange = getFeePayerNativeBalanceChange(transaction);
+
+  if (typeof nativeBalanceChange === "number") {
+    return nativeBalanceChange > 0 ? "SELL" : "BUY";
+  }
+
+  if (
+    transaction.feePayer &&
+    (transaction.tokenTransfers ?? []).some(
+      (transfer) => transfer.fromUserAccount === transaction.feePayer
+    )
+  ) {
+    return "SELL";
+  }
+
   if (typeof transaction.events?.swap?.nativeInput?.amount === "number") {
     return "BUY";
   }

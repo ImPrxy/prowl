@@ -36,6 +36,17 @@ export async function GET(request: Request) {
     }
   });
   const tokenPnl = await response.json();
+  const tokenItems = Array.isArray(tokenPnl)
+    ? tokenPnl
+    : Array.isArray(tokenPnl?.data)
+      ? tokenPnl.data
+      : Array.isArray(tokenPnl?.tokens)
+        ? tokenPnl.tokens
+        : Array.isArray(tokenPnl?.data?.items)
+          ? tokenPnl.data.items
+          : [];
+
+  console.log("CIELO TOKENS RAW:", tokenItems.slice(0, 3));
 
   if (!response.ok) {
     return NextResponse.json(tokenPnl, { status: response.status });

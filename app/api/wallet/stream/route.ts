@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
+const MIN_TRADE_SOL_AMOUNT = 0.01;
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 
 type HeliusTokenTransfer = {
@@ -166,6 +167,14 @@ function getTradeType(
     : "BUY";
 }
 
+function getRecognizableTokenSymbol(symbol: string | null) {
+  const normalizedSymbol = symbol?.trim();
+
+  return normalizedSymbol && normalizedSymbol.length <= 10
+    ? normalizedSymbol
+    : null;
+}
+
 async function parseStreamTrade(
   signature: string,
   walletAddress: string,
@@ -173,20 +182,26 @@ async function parseStreamTrade(
 ): Promise<StreamTrade | null> {
   const transaction = await fetchEnhancedTransaction(signature, heliusApiKey);
 
-  if (!transaction?.signature) {
+  if (!transaction?.signature || transaction.type !== "SWAP") {
     return null;
   }
 
   const mint = getTokenMint(transaction);
   const tokenSymbol = mint ? await resolveTokenSymbol(mint, heliusApiKey) : null;
+  const solAmount = getSolAmount(transaction, walletAddress);
+  const recognizableTokenSymbol = getRecognizableTokenSymbol(tokenSymbol);
+
+  if (solAmount < MIN_TRADE_SOL_AMOUNT || !recognizableTokenSymbol) {
+    return null;
+  }
 
   return {
     id: transaction.signature,
     signature: transaction.signature,
-    sol_amount: getSolAmount(transaction, walletAddress),
+    sol_amount: solAmount,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
       .toISOString(),
-    token_symbol: tokenSymbol,
+    token_symbol: recognizableTokenSymbol,
     trade_type: getTradeType(transaction, walletAddress),
     wallet_address: walletAddress
   };

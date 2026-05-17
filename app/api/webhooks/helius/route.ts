@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
+const MIN_TRADE_SOL_AMOUNT = 0.01;
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 
 type TokenTransfer = {
@@ -240,6 +241,14 @@ function getSolAmount(transaction: HeliusTransaction, walletAddress: string) {
   return Math.abs(nativeBalanceChange / LAMPORTS_PER_SOL);
 }
 
+function getRecognizableTokenSymbol(symbol: string | null) {
+  const normalizedSymbol = symbol?.trim();
+
+  return normalizedSymbol && normalizedSymbol.length <= 10
+    ? normalizedSymbol
+    : null;
+}
+
 async function toLiveTradeRow(
   transaction: HeliusTransaction
 ): Promise<LiveTradeRow | null> {
@@ -253,6 +262,7 @@ async function toLiveTradeRow(
     !transaction.signature ||
     !walletAddress ||
     !tokenMint ||
+    transaction.type !== "SWAP" ||
     tokenMint === WRAPPED_SOL_MINT
   ) {
     return null;
@@ -274,11 +284,29 @@ async function toLiveTradeRow(
   );
 
   const tokenSymbol = await resolveTokenSymbol(tokenMint);
+  const solAmount = getSolAmount(transaction, walletAddress);
+  const recognizableTokenSymbol = getRecognizableTokenSymbol(tokenSymbol);
+
+  if (solAmount < MIN_TRADE_SOL_AMOUNT) {
+    console.log("========== FILTERED SMALL SOL AMOUNT: ==========", {
+      signature: transaction.signature,
+      solAmount
+    });
+    return null;
+  }
+
+  if (!recognizableTokenSymbol) {
+    console.log("========== FILTERED UNRECOGNIZABLE TOKEN SYMBOL: ==========", {
+      signature: transaction.signature,
+      tokenSymbol
+    });
+    return null;
+  }
 
   const row = {
     wallet_address: walletAddress,
-    token_symbol: tokenSymbol,
-    sol_amount: getSolAmount(transaction, walletAddress),
+    token_symbol: recognizableTokenSymbol,
+    sol_amount: solAmount,
     trade_type: tradeDirection.tradeType,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
       .toISOString(),
