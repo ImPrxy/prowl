@@ -18,6 +18,7 @@ type TokenStats = {
   avg_buy_market_cap_usd?: unknown;
   first_trade?: unknown;
   holding_time_seconds?: unknown;
+  token_symbol?: unknown;
   total_buy_usd?: unknown;
   total_pnl_usd?: unknown;
   num_swaps?: unknown;
@@ -469,6 +470,54 @@ export default function OnboardingPage() {
         console.log(
           "Cielo token sample:",
           JSON.stringify(tokenData.slice(0, 5), null, 2)
+        );
+        console.log("Total tokens from Cielo:", tokenData.length);
+        console.log(
+          "PnL sample (first 10):",
+          tokenData.slice(0, 10).map((token) => ({
+            symbol: token.token_symbol,
+            total_pnl_usd: token.total_pnl_usd,
+            total_buy_usd: token.total_buy_usd,
+            holding_time_seconds: token.holding_time_seconds,
+            avg_buy_market_cap_usd: token.avg_buy_market_cap_usd
+          }))
+        );
+
+        const debugWinners = tokenData.filter(
+          (token) => getPnlUsd(token) > 0
+        );
+        const debugLosers = tokenData.filter((token) => getPnlUsd(token) < 0);
+        console.log("Winners count:", debugWinners.length);
+        console.log("Losers count:", debugLosers.length);
+        console.log(
+          "Zero PnL count:",
+          tokenData.filter((token) => getPnlUsd(token) === 0).length
+        );
+
+        const debugSmall = tokenData.filter(
+          (token) => getTotalBuyUsd(token) < 100
+        );
+        const debugMedium = tokenData.filter((token) => {
+          const totalBuyUsd = getTotalBuyUsd(token);
+          return totalBuyUsd >= 100 && totalBuyUsd <= 500;
+        });
+        const debugLarge = tokenData.filter(
+          (token) => getTotalBuyUsd(token) > 500
+        );
+        console.log("Small bucket size:", debugSmall.length);
+        console.log("Medium bucket size:", debugMedium.length);
+        console.log("Large bucket size:", debugLarge.length);
+
+        console.log(
+          "MC sample:",
+          tokenData.slice(0, 10).map((token) => ({
+            symbol: token.token_symbol,
+            avg_buy_market_cap_usd: token.avg_buy_market_cap_usd
+          }))
+        );
+        console.log(
+          "Raw API response structure:",
+          Object.keys(tokenData[0] || {})
         );
         const tokensTradedTotal =
           getNumber(totalStats.tokens_traded) ?? tokenData.length;
