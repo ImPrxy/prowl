@@ -1,5 +1,5 @@
 :root {
-  --background: #f7f3ea;
+  --background: #f5f0eb;
   --background-glow: rgba(255, 255, 255, 0.58);
   --surface: rgba(255, 250, 240, 0.42);
   --surface-soft: rgba(255, 250, 240, 0.3);
@@ -68,6 +68,7 @@ body {
 }
 
 body {
+  background-color: #f5f0eb;
   background:
     radial-gradient(circle at 50% 42%, var(--background-glow), transparent 34rem),
     var(--background);
@@ -84,18 +85,51 @@ input {
 .landingPage {
   position: relative;
   display: flex;
-  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
   flex-direction: column;
   overflow: hidden;
   background: #f5f0eb;
   color: #131314;
 }
 
+.landingPage::before,
+.landingPage::after {
+  pointer-events: none;
+  position: absolute;
+  inset: -20%;
+  z-index: 0;
+  content: "";
+}
+
+.landingPage::before {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 280 280' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.68' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.58'/%3E%3C/svg%3E");
+  opacity: 0.14;
+  animation: landingGrain 7s steps(2, end) infinite;
+}
+
+.landingPage::after {
+  background-image:
+    radial-gradient(rgba(19, 19, 20, 0.07) 0.45px, transparent 0.45px);
+  background-size: 4px 4px;
+  opacity: 0.07;
+  animation: landingGrain 4s steps(2, end) infinite reverse;
+}
+
+.landingPage > * {
+  position: relative;
+  z-index: 1;
+}
+
 .landingNav {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  align-self: stretch;
   gap: 0.6rem;
+  justify-content: flex-start;
   padding: 22px 36px;
+  text-align: left;
 }
 
 .landingNavLogo {
@@ -116,11 +150,37 @@ input {
   flex: 1;
   flex-direction: column;
   justify-content: center;
-  align-items: flex-start;
-  padding-left: 120px;
+  align-items: center;
+  width: 100%;
+}
+
+.landingHeroContent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+  transition:
+    filter 1000ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 1000ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 1000ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.landingHeroContent.exiting {
+  opacity: 0;
+  filter: blur(12px);
+  transform: scale(0.98);
 }
 
 .landingHeadline {
+  display: grid;
+  grid-template-columns: auto 8.7ch;
+  justify-content: center;
+  height: 72px;
+  transform: translateX(1.4ch);
   margin: 0;
   color: #131314;
   font-family: Georgia, "Times New Roman", serif;
@@ -128,21 +188,27 @@ input {
   font-weight: 400;
   letter-spacing: -2px;
   line-height: 1.05;
+  white-space: nowrap;
+}
+
+.headlineStaticText {
+  text-align: right;
 }
 
 .typewriterText {
   display: inline-flex;
   align-items: baseline;
+  text-align: left;
 }
 
 .typewriterCursor {
   display: inline-block;
   width: 2px;
-  height: 0.9em;
-  margin-left: 0.08em;
-  background: #131314;
-  transform: translateY(0.08em);
-  animation: typewriterBlink 1s step-end infinite;
+  height: 0.85em;
+  margin-left: 1px;
+  background-color: #131314;
+  vertical-align: middle;
+  animation: cursorBlink 1s step-end infinite;
 }
 
 .landingSubtext {
@@ -193,6 +259,48 @@ input {
 .landingPrimaryButton:disabled {
   cursor: wait;
   opacity: 0.72;
+}
+
+.landingNicknameForm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: landingNicknameIn 600ms ease both;
+}
+
+.landingNicknameLabel {
+  margin-bottom: 16px;
+  color: rgba(19, 19, 20, 0.45);
+  font-size: 14px;
+}
+
+.landingNicknameInput {
+  width: 280px;
+  border: 0.5px solid rgba(19, 19, 20, 0.25);
+  border-radius: 100px;
+  outline: none;
+  background: #f5f0eb;
+  color: #131314;
+  padding: 12px 24px;
+  font-size: 15px;
+  text-align: center;
+}
+
+.landingEnterButton {
+  margin-top: 16px;
+  border: 0;
+  border-radius: 100px;
+  background: #131314;
+  color: #f5f0eb;
+  cursor: pointer;
+  padding: 12px 32px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.landingEnterButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .landingFooter {
@@ -1369,15 +1477,46 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
   }
 }
 
-@keyframes typewriterBlink {
+@keyframes cursorBlink {
   0%,
-  49% {
+  100% {
     opacity: 1;
   }
 
-  50%,
-  100% {
+  50% {
     opacity: 0;
+  }
+}
+
+@keyframes landingGrain {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  25% {
+    transform: translate3d(-2%, 1%, 0);
+  }
+
+  50% {
+    transform: translate3d(1%, -2%, 0);
+  }
+
+  75% {
+    transform: translate3d(2%, 2%, 0);
+  }
+
+  100% {
+    transform: translate3d(-1%, 0, 0);
+  }
+}
+
+@keyframes landingNicknameIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
   }
 }
 
