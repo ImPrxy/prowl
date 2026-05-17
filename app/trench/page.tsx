@@ -17,11 +17,24 @@ type TradeEntry = {
 };
 
 type ClosedPosition = {
-  buy: TradeEntry;
+  closedAt: Date;
   loss: boolean;
   pnlSol: number;
-  sell: TradeEntry;
+  token: string;
+  totalBuySol: number;
+  totalSellSol: number;
   win: boolean;
+};
+
+type TokenPositionSummary = {
+  closed: boolean;
+  closedAt: Date | null;
+  firstBuyAt: Date;
+  pnlSol: number;
+  token: string;
+  tokenAmountHeld: number | null;
+  totalBuySol: number;
+  totalSellSol: number;
 };
 
 type LiveTradeRow = {
@@ -36,7 +49,6 @@ type LiveTradeRow = {
 };
 
 type CurrentPosition = {
-  entryPriceUsd: number | null;
   heldSeconds: number;
   pnlPercent: number | null;
   solSpent: number;
@@ -45,7 +57,7 @@ type CurrentPosition = {
 };
 
 type TokenPrice = {
-  priceUsd: number | null;
+  priceNativeSol: number | null;
   unavailable: boolean;
 };
 
@@ -62,6 +74,9 @@ type WalletPatterns = {
     };
   };
 };
+
+const POSITION_CLOSE_RATIO = 0.95;
+const MAX_REALISTIC_PNL_PERCENT = 10_000;
 
 function formatTime(date: Date) {
   return new Intl.DateTimeFormat("en", {
@@ -131,98 +146,128 @@ function formatHeldTime(seconds: number) {
   return `${minutes}m ${remainingSeconds}s`;
 }
 
-function buildOpenPositions(
-  trades: TradeEntry[],
-  prices: Record<string, TokenPrice>,
-  now: Date
-): CurrentPosition[] {
-  const openBuysByToken = new Map<string, TradeEntry[]>();
+function getTokenPositionSummaries(trades: TradeEntry[]) {
+  const summariesByToken = new Map<
+    string,
+    {
+      buyTokenAmount: number;
+      firstBuyAt: Date | null;
+      lastSellAt: Date | null;
+      sellTokenAmount: number;
+      token: string;
+      tokenAmountIsKnown: boolean;
+      totalBuySol: number;
+      totalSellSol: number;
+    }
+  >();
   const sortedTrades = [...trades].sort(
     (a, b) => a.timestamp.getTime() - b.timestamp.getTime()
   );
 
   for (const trade of sortedTrades) {
+    const summary =
+      summariesByToken.get(trade.token) ??
+      {
+        buyTokenAmount: 0,
+        firstBuyAt: null,
+        lastSellAt: null,
+        sellTokenAmount: 0,
+        token: trade.token,
+        tokenAmountIsKnown: true,
+        totalBuySol: 0,
+        totalSellSol: 0
+      };
+
     if (trade.side === "BUY") {
-      openBuysByToken.set(trade.token, [
-        ...(openBuysByToken.get(trade.token) ?? []),
-        trade
-      ]);
-      continue;
+      summary.totalBuySol += trade.amountSol;
+      summary.firstBuyAt ??= trade.timestamp;
+      if (typeof trade.tokenAmount === "number") {
+        summary.buyTokenAmount += trade.tokenAmount;
+      } else {
+        summary.tokenAmountIsKnown = false;
+      }
+    } else {
+      summary.totalSellSol += trade.amountSol;
+      summary.lastSellAt = trade.timestamp;
+      if (typeof trade.tokenAmount === "number") {
+        summary.sellTokenAmount += trade.tokenAmount;
+      }
     }
 
-    const openBuys = openBuysByToken.get(trade.token) ?? [];
-    openBuys.pop();
-    openBuysByToken.set(trade.token, openBuys);
+    summariesByToken.set(trade.token, summary);
   }
 
-  return [...openBuysByToken.entries()]
-    .filter(([, openBuys]) => openBuys.length > 0)
-    .map(([token, openBuys]) => {
-      const solSpent = openBuys.reduce((total, trade) => total + trade.amountSol, 0);
-      const tokenAmounts = openBuys.map((trade) => trade.tokenAmount);
-      const tokenAmount = tokenAmounts.every(
-        (amount): amount is number => typeof amount === "number" && amount > 0
-      )
-        ? tokenAmounts.reduce((total, amount) => total + amount, 0)
+  return [...summariesByToken.values()]
+    .filter((summary) => summary.totalBuySol > 0 && summary.firstBuyAt)
+    .map((summary): TokenPositionSummary => {
+      const closed = summary.totalSellSol >= summary.totalBuySol * POSITION_CLOSE_RATIO;
+      const tokenAmountHeld = summary.tokenAmountIsKnown
+        ? Math.max(0, summary.buyTokenAmount - summary.sellTokenAmount)
         : null;
-      const entryPriceUsd = tokenAmount ? solSpent / tokenAmount : null;
-      const currentPriceUsd = prices[token]?.priceUsd ?? null;
-      const pnlPercent =
-        entryPriceUsd && currentPriceUsd
-          ? ((currentPriceUsd - entryPriceUsd) / entryPriceUsd) * 100
-          : null;
-      const openedAt = openBuys[0]?.timestamp ?? now;
 
       return {
-        entryPriceUsd,
+        closed,
+        closedAt: closed ? summary.lastSellAt : null,
+        firstBuyAt: summary.firstBuyAt ?? new Date(),
+        pnlSol: summary.totalSellSol - summary.totalBuySol,
+        token: summary.token,
+        tokenAmountHeld,
+        totalBuySol: summary.totalBuySol,
+        totalSellSol: summary.totalSellSol
+      };
+    });
+}
+
+function buildOpenPositions(
+  summaries: TokenPositionSummary[],
+  prices: Record<string, TokenPrice>,
+  now: Date
+): CurrentPosition[] {
+  return summaries
+    .filter((summary) => !summary.closed)
+    .map((summary) => {
+      const tokenAmount = summary.tokenAmountHeld;
+      const currentPriceSol = prices[summary.token]?.priceNativeSol ?? null;
+      const currentTokenValueSol =
+        tokenAmount && currentPriceSol ? tokenAmount * currentPriceSol : null;
+      const rawPnlPercent =
+        currentTokenValueSol !== null && summary.totalBuySol > 0
+          ? ((currentTokenValueSol - summary.totalBuySol) / summary.totalBuySol) *
+            100
+          : null;
+      const pnlPercent =
+        rawPnlPercent !== null &&
+        Math.abs(rawPnlPercent) <= MAX_REALISTIC_PNL_PERCENT
+          ? rawPnlPercent
+          : null;
+
+      return {
         heldSeconds: Math.max(
           0,
-          Math.floor((now.getTime() - openedAt.getTime()) / 1000)
+          Math.floor((now.getTime() - summary.firstBuyAt.getTime()) / 1000)
         ),
         pnlPercent,
-        solSpent,
-        token,
+        solSpent: summary.totalBuySol,
+        token: summary.token,
         tokenAmount
       };
     });
 }
 
-function getClosedPositions(trades: TradeEntry[]) {
-  const openBuysByToken = new Map<string, TradeEntry[]>();
-  const closedPositions: ClosedPosition[] = [];
-  const sortedTrades = [...trades].sort(
-    (a, b) => a.timestamp.getTime() - b.timestamp.getTime()
-  );
-
-  for (const trade of sortedTrades) {
-    if (trade.side === "BUY") {
-      openBuysByToken.set(trade.token, [
-        ...(openBuysByToken.get(trade.token) ?? []),
-        trade
-      ]);
-      continue;
-    }
-
-    const openBuys = openBuysByToken.get(trade.token) ?? [];
-    const matchingBuy = openBuys.pop();
-    openBuysByToken.set(trade.token, openBuys);
-
-    if (!matchingBuy) {
-      continue;
-    }
-
-    const pnlSol = trade.amountSol - matchingBuy.amountSol;
-
-    closedPositions.push({
-      buy: matchingBuy,
-      loss: pnlSol < 0,
-      pnlSol,
-      sell: trade,
-      win: pnlSol > 0
-    });
-  }
-
-  return closedPositions;
+function getClosedPositions(summaries: TokenPositionSummary[]) {
+  return summaries
+    .filter((summary) => summary.closed)
+    .map(
+      (summary): ClosedPosition => ({
+        closedAt: summary.closedAt ?? summary.firstBuyAt,
+        loss: summary.pnlSol < 0,
+        pnlSol: summary.pnlSol,
+        token: summary.token,
+        totalBuySol: summary.totalBuySol,
+        totalSellSol: summary.totalSellSol,
+        win: summary.pnlSol > 0
+      })
+    );
 }
 
 export default function TrenchPage() {
@@ -242,7 +287,14 @@ export default function TrenchPage() {
   const warningTimerRef = useRef<number | undefined>(undefined);
   const patternsRef = useRef<WalletPatterns | undefined>(undefined);
 
-  const closedPositions = useMemo(() => getClosedPositions(trades), [trades]);
+  const positionSummaries = useMemo(
+    () => getTokenPositionSummaries(trades),
+    [trades]
+  );
+  const closedPositions = useMemo(
+    () => getClosedPositions(positionSummaries),
+    [positionSummaries]
+  );
   const sessionPnl = closedPositions.reduce(
     (total, position) => total + position.pnlSol,
     0
@@ -254,29 +306,14 @@ export default function TrenchPage() {
           closedPositions.length) *
         100;
   const currentPositions = useMemo(
-    () => buildOpenPositions(trades, tokenPrices, now),
-    [now, tokenPrices, trades]
+    () => buildOpenPositions(positionSummaries, tokenPrices, now),
+    [now, positionSummaries, tokenPrices]
   );
   const openPositionTokens = useMemo(() => {
-    const openCountsByToken = new Map<string, number>();
-    const sortedTrades = [...trades].sort(
-      (a, b) => a.timestamp.getTime() - b.timestamp.getTime()
-    );
-
-    for (const trade of sortedTrades) {
-      const currentCount = openCountsByToken.get(trade.token) ?? 0;
-      openCountsByToken.set(
-        trade.token,
-        trade.side === "BUY"
-          ? currentCount + 1
-          : Math.max(0, currentCount - 1)
-      );
-    }
-
-    return [...openCountsByToken.entries()]
-      .filter(([, count]) => count > 0)
-      .map(([token]) => token);
-  }, [trades]);
+    return positionSummaries
+      .filter((summary) => !summary.closed)
+      .map((summary) => summary.token);
+  }, [positionSummaries]);
   const openPositionTokenKey = openPositionTokens.join("|");
 
   useEffect(() => {
@@ -353,11 +390,14 @@ export default function TrenchPage() {
   ) => {
     const averageBuySize =
       patternsRef.current?.patterns?.buySizeStats?.averageBuySizeSol ?? 0;
-    const previousClosedPositions = getClosedPositions(previousTrades).sort(
-      (a, b) => b.sell.timestamp.getTime() - a.sell.timestamp.getTime()
-    );
+    const previousPositionSummaries = getTokenPositionSummaries(previousTrades);
+    const previousClosedPositions = getClosedPositions(
+      previousPositionSummaries
+    ).sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime());
     const nextTrades = [trade, ...previousTrades];
-    const nextClosedPositions = getClosedPositions(nextTrades);
+    const nextClosedPositions = getClosedPositions(
+      getTokenPositionSummaries(nextTrades)
+    );
     const nextSessionPnl = nextClosedPositions.reduce(
       (total, position) => total + position.pnlSol,
       0
@@ -532,22 +572,28 @@ export default function TrenchPage() {
 
             const result = await response.json();
             const pair = (result?.pairs ?? []).find(
-              (dexPair: { chainId?: string; priceUsd?: string }) =>
+              (dexPair: {
+                chainId?: string;
+                priceNative?: string;
+                priceUsd?: string;
+              }) =>
                 dexPair.chainId?.toLowerCase() === "solana" &&
-                dexPair.priceUsd
+                dexPair.priceNative
             );
-            const priceUsd = Number(pair?.priceUsd);
+            const priceNativeSol = Number(pair?.priceNative);
 
             return [
               token,
               {
-                priceUsd: Number.isFinite(priceUsd) ? priceUsd : null,
-                unavailable: !Number.isFinite(priceUsd)
+                priceNativeSol: Number.isFinite(priceNativeSol)
+                  ? priceNativeSol
+                  : null,
+                unavailable: !Number.isFinite(priceNativeSol)
               }
             ] as const;
           } catch (error) {
             console.error("DEXSCREENER PRICE ERROR:", token, error);
-            return [token, { priceUsd: null, unavailable: true }] as const;
+            return [token, { priceNativeSol: null, unavailable: true }] as const;
           }
         })
       );
