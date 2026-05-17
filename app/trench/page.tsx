@@ -31,6 +31,7 @@ type TokenPositionSummary = {
   closedAt: Date | null;
   firstBuyAt: Date;
   pnlSol: number;
+  remainingSolSpent: number;
   token: string;
   tokenAmountHeld: number | null;
   totalBuySol: number;
@@ -153,6 +154,7 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
       buyTokenAmount: number;
       firstBuyAt: Date | null;
       lastSellAt: Date | null;
+      latestTradeSide: "BUY" | "SELL" | null;
       sellTokenAmount: number;
       token: string;
       tokenAmountIsKnown: boolean;
@@ -171,6 +173,7 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
         buyTokenAmount: 0,
         firstBuyAt: null,
         lastSellAt: null,
+        latestTradeSide: null,
         sellTokenAmount: 0,
         token: trade.token,
         tokenAmountIsKnown: true,
@@ -194,13 +197,22 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
       }
     }
 
+    summary.latestTradeSide = trade.side;
     summariesByToken.set(trade.token, summary);
   }
 
   return [...summariesByToken.values()]
     .filter((summary) => summary.totalBuySol > 0 && summary.firstBuyAt)
     .map((summary): TokenPositionSummary => {
-      const closed = summary.totalSellSol >= summary.totalBuySol * POSITION_CLOSE_RATIO;
+      const closedBySol =
+        summary.totalSellSol >= summary.totalBuySol * POSITION_CLOSE_RATIO;
+      const closedByTokenAmount =
+        summary.tokenAmountIsKnown &&
+        summary.buyTokenAmount > 0 &&
+        summary.sellTokenAmount >= summary.buyTokenAmount * POSITION_CLOSE_RATIO;
+      const closedByExitSell =
+        summary.totalSellSol > 0 && summary.latestTradeSide === "SELL";
+      const closed = closedBySol || closedByTokenAmount || closedByExitSell;
       const tokenAmountHeld = summary.tokenAmountIsKnown
         ? Math.max(0, summary.buyTokenAmount - summary.sellTokenAmount)
         : null;
@@ -210,6 +222,7 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
         closedAt: closed ? summary.lastSellAt : null,
         firstBuyAt: summary.firstBuyAt ?? new Date(),
         pnlSol: summary.totalSellSol - summary.totalBuySol,
+        remainingSolSpent: Math.max(0, summary.totalBuySol - summary.totalSellSol),
         token: summary.token,
         tokenAmountHeld,
         totalBuySol: summary.totalBuySol,
@@ -231,8 +244,9 @@ function buildOpenPositions(
       const currentTokenValueSol =
         tokenAmount && currentPriceSol ? tokenAmount * currentPriceSol : null;
       const rawPnlPercent =
-        currentTokenValueSol !== null && summary.totalBuySol > 0
-          ? ((currentTokenValueSol - summary.totalBuySol) / summary.totalBuySol) *
+        currentTokenValueSol !== null && summary.remainingSolSpent > 0
+          ? ((currentTokenValueSol - summary.remainingSolSpent) /
+              summary.remainingSolSpent) *
             100
           : null;
       const pnlPercent =
@@ -247,7 +261,7 @@ function buildOpenPositions(
           Math.floor((now.getTime() - summary.firstBuyAt.getTime()) / 1000)
         ),
         pnlPercent,
-        solSpent: summary.totalBuySol,
+        solSpent: summary.remainingSolSpent,
         token: summary.token,
         tokenAmount
       };
