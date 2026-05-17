@@ -1,0 +1,588 @@
+"use client";
+
+import { useWallet } from "@solana/wallet-adapter-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { createSupabaseClient } from "../supabase-client";
+import { useWalletProfile } from "../wallet-profile-context";
+
+type JsonRecord = Record<string, unknown>;
+
+type TotalStats = {
+  tokens_traded?: unknown;
+  win_rate?: unknown;
+  winrate?: unknown;
+};
+
+type TokenStats = {
+  avg_holding_time?: unknown;
+  average_holding_time_seconds?: unknown;
+  first_trade?: unknown;
+  holding_time_seconds?: unknown;
+  last_trade?: unknown;
+  realized_pnl_usd?: unknown;
+  timestamp?: unknown;
+  total_buy_usd?: unknown;
+  total_pnl_usd?: unknown;
+};
+
+type Insight = {
+  label: string;
+  main: string;
+  sub: string;
+};
+
+type TraderStyle = "degen" | "conviction" | "hybrid";
+
+type PhantomProvider = {
+  publicKey?: { toBase58: () => string };
+};
+
+const LOADING_LINES = [
+  "Reading your transaction history...",
+  "Identifying your patterns...",
+  "Almost ready..."
+];
+const LOADING_LINE_DURATION_MS = 1_800;
+const INSIGHT_REVEAL_DELAY_MS = 2_000;
+const TRADER_STYLE_REVEAL_DELAY_MS = 2_000;
+const MIN_BUCKET_SAMPLE_SIZE = 5;
+
+const TRADER_STYLES: Array<{
+  description: string;
+  id: TraderStyle;
+  title: string;
+}> = [
+  {
+    description:
+      "New pairs warrior. Hunts narratives, in and out for quick profits.",
+    id: "degen",
+    title: "Degen"
+  },
+  {
+    description:
+      "Relaxed. Only hunts coins with longevity. Holds for massive profits.",
+    id: "conviction",
+    title: "Conviction"
+  },
+  {
+    description: "The best of both worlds.",
+    id: "hybrid",
+    title: "Hybrid"
+  }
+];
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === "object" && value !== null;
+}
+
+function getNumber(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  return null;
+}
+
+function average(values: number[]) {
+  if (values.length === 0) {
+    return 0;
+  }
+
+  return values.reduce((total, value) => total + value, 0) / values.length;
+}
+
+function unwrapTotalStats(value: unknown): TotalStats {
+  if (!isRecord(value)) {
+    return {};
+  }
+
+  return isRecord(value.data) ? value.data : value;
+}
+
+function unwrapTokenStats(value: unknown): TokenStats[] {
+  if (Array.isArray(value)) {
+    return value as TokenStats[];
+  }
+
+  if (!isRecord(value)) {
+    return [];
+  }
+
+  if (Array.isArray(value.data)) {
+    return value.data as TokenStats[];
+  }
+
+  if (Array.isArray(value.tokens)) {
+    return value.tokens as TokenStats[];
+  }
+
+  if (isRecord(value.data) && Array.isArray(value.data.items)) {
+    return value.data.items as TokenStats[];
+  }
+
+  return [];
+}
+
+function getPnlUsd(token: TokenStats) {
+  return getNumber(token.realized_pnl_usd) ?? getNumber(token.total_pnl_usd) ?? 0;
+}
+
+function getRealizedPnlUsd(token: TokenStats) {
+  return getNumber(token.realized_pnl_usd) ?? getNumber(token.total_pnl_usd);
+}
+
+function getHoldTimeSeconds(token: TokenStats) {
+  return (
+    getNumber(token.avg_holding_time) ??
+    getNumber(token.average_holding_time_seconds) ??
+    getNumber(token.holding_time_seconds) ??
+    0
+  );
+}
+
+function getTotalBuyUsd(token: TokenStats) {
+  return getNumber(token.total_buy_usd) ?? 0;
+}
+
+function getTradeRecency(token: TokenStats) {
+  return (
+    getNumber(token.last_trade) ??
+    getNumber(token.timestamp) ??
+    getNumber(token.first_trade) ??
+    0
+  );
+}
+
+function formatCurrencyAmount(value: number) {
+  return Math.abs(value).toLocaleString("en", {
+    maximumFractionDigits: 0,
+    minimumFractionDigits: 0
+  });
+}
+
+function formatMinutes(seconds: number | null) {
+  return seconds === null ? "—" : `${(seconds / 60).toFixed(1)}m`;
+}
+
+function getWalletAddress(publicKey?: { toBase58: () => string } | null) {
+  if (publicKey) {
+    return publicKey.toBase58();
+  }
+
+  if (typeof window === "undefined") {
+    return "";
+  }
+
+  const phantomAddress = (
+    window as Window & { solana?: PhantomProvider }
+  ).solana?.publicKey?.toBase58();
+
+  return phantomAddress ?? localStorage.getItem("prowl.walletAddress") ?? "";
+}
+
+function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
+  const tokensTradedTotal = getNumber(totalStats.tokens_traded) ?? tokenData.length;
+  const hasEnoughData = (minimum: number) => tokensTradedTotal >= minimum;
+  const rawWinRate =
+    getNumber(totalStats.win_rate) ?? getNumber(totalStats.winrate) ?? 0;
+  const winRate = Math.abs(rawWinRate) <= 1 ? rawWinRate * 100 : rawWinRate;
+  const winners = tokenData.filter((token) => getPnlUsd(token) > 0);
+  const losers = tokenData.filter((token) => getPnlUsd(token) < 0);
+  const validWinnerHoldTimes = winners
+    .map(getHoldTimeSeconds)
+    .filter((holdTime) => holdTime > 0);
+  const validLoserHoldTimes = losers
+    .map(getHoldTimeSeconds)
+    .filter((holdTime) => holdTime > 0);
+  const avgWinnerHoldTime =
+    validWinnerHoldTimes.length > 0 ? average(validWinnerHoldTimes) : null;
+  const avgLoserHoldTime =
+    validLoserHoldTimes.length > 0 ? average(validLoserHoldTimes) : null;
+  const pnlValues = tokenData
+    .map(getRealizedPnlUsd)
+    .filter((pnl): pnl is number => pnl !== null && pnl !== 0);
+  const winningPnlValues = pnlValues.filter((pnl) => pnl > 0);
+  const losingPnlValues = pnlValues.filter((pnl) => pnl < 0);
+  const biggestWin =
+    winningPnlValues.length > 0 ? Math.max(...winningPnlValues) : 0;
+  const biggestLoss =
+    losingPnlValues.length > 0 ? Math.min(...losingPnlValues) : 0;
+  const panicSells = tokenData.filter(
+    (token) => getHoldTimeSeconds(token) < 60 && getPnlUsd(token) < 0
+  ).length;
+  const panicSellRate =
+    tokensTradedTotal === 0 ? 0 : (panicSells / tokensTradedTotal) * 100;
+  const buckets = [
+    {
+      description: "under $100",
+      label: "small",
+      tokens: tokenData.filter((token) => getTotalBuyUsd(token) < 100)
+    },
+    {
+      description: "$100-$500",
+      label: "medium",
+      tokens: tokenData.filter((token) => {
+        const buyUsd = getTotalBuyUsd(token);
+        return buyUsd >= 100 && buyUsd <= 500;
+      })
+    },
+    {
+      description: "over $500",
+      label: "large",
+      tokens: tokenData.filter((token) => getTotalBuyUsd(token) > 500)
+    }
+  ].map((bucket) => {
+    const wins = bucket.tokens.filter((token) => getPnlUsd(token) > 0).length;
+
+    return {
+      ...bucket,
+      winRate: bucket.tokens.length === 0 ? 0 : (wins / bucket.tokens.length) * 100
+    };
+  });
+  const eligibleBuckets = buckets.filter(
+    (bucket) => bucket.tokens.length >= MIN_BUCKET_SAMPLE_SIZE
+  );
+  const bestBucket =
+    eligibleBuckets.sort((a, b) => b.winRate - a.winRate)[0] ?? null;
+  const sortedTokens = [...tokenData].sort(
+    (a, b) => getTradeRecency(a) - getTradeRecency(b)
+  );
+  let lossFollowedByLargerPositionCount = 0;
+  let lossesWithNextTradeCount = 0;
+
+  for (let index = 0; index < sortedTokens.length - 1; index += 1) {
+    const currentToken = sortedTokens[index];
+    const nextToken = sortedTokens[index + 1];
+
+    if (getPnlUsd(currentToken) < 0) {
+      lossesWithNextTradeCount += 1;
+
+      if (getTotalBuyUsd(nextToken) > getTotalBuyUsd(currentToken)) {
+        lossFollowedByLargerPositionCount += 1;
+      }
+    }
+  }
+
+  const revengeRate =
+    lossesWithNextTradeCount === 0
+      ? 0
+      : (lossFollowedByLargerPositionCount / lossesWithNextTradeCount) * 100;
+  const hasRevengeTrading = revengeRate > 30;
+
+  return [
+    {
+      label: "YOUR WIN RATE",
+      main: `You win ${Math.round(winRate / 10)} in every 10 trades`,
+      sub: `Across ${Math.round(tokensTradedTotal).toLocaleString("en")} tokens traded${
+        tokensTradedTotal < 20
+          ? " — early data, patterns will sharpen over time"
+          : ""
+      }`
+    },
+    hasEnoughData(10)
+      ? {
+          label: "HOW YOU HOLD",
+          main: `You hold winners for ${formatMinutes(
+            avgWinnerHoldTime
+          )} and cut losers at ${formatMinutes(avgLoserHoldTime)}`,
+          sub:
+            avgWinnerHoldTime !== null &&
+            avgLoserHoldTime !== null &&
+            avgWinnerHoldTime < avgLoserHoldTime
+              ? "You're cutting winners early and holding losers too long"
+              : "You're letting winners run — that's disciplined"
+        }
+      : null,
+    hasEnoughData(15)
+      ? {
+          label: "WHERE YOU PERFORM",
+          main: bestBucket
+            ? `Your win rate is highest on ${bestBucket.label} positions`
+            : "Not enough data yet",
+          sub: bestBucket
+            ? `${bestBucket.winRate.toFixed(1)}% win rate when you size ${
+                bestBucket.description
+              }`
+            : "Each position size needs at least 5 tokens before Prowl calls it."
+        }
+      : null,
+    hasEnoughData(10)
+      ? {
+          label: "PANIC SELLING",
+          main:
+            panicSellRate > 20
+              ? `${panicSellRate.toFixed(
+                  1
+                )}% of your losses are closed in under 60 seconds`
+              : `You rarely panic sell — only ${panicSellRate.toFixed(
+                  1
+                )}% of losses`,
+          sub:
+            panicSellRate > 20
+              ? "Exiting too fast costs you recoverable positions"
+              : "Good. Patience is an edge."
+        }
+      : null,
+    hasEnoughData(15)
+      ? {
+          label: "REVENGE TRADING",
+          main: hasRevengeTrading
+            ? "You size up after losses more than 30% of the time"
+            : "No significant revenge trading detected",
+          sub: hasRevengeTrading
+            ? "Emotional sizing is your biggest leak"
+            : "Your position sizing stays disciplined after losses"
+        }
+      : null,
+    {
+      label: "YOUR EXTREMES",
+      main: `Best trade: +$${formatCurrencyAmount(
+        Math.max(0, biggestWin)
+      )} · Worst trade: -$${formatCurrencyAmount(Math.min(0, biggestLoss))}`,
+      sub: "This is your range. The goal is to make the left number happen more."
+    }
+  ].filter((insight): insight is Insight => Boolean(insight));
+}
+
+export default function OnboardingPage() {
+  const router = useRouter();
+  const { publicKey } = useWallet();
+  const { walletAddress: profileWalletAddress } = useWalletProfile();
+  const walletAddress = useMemo(
+    () => profileWalletAddress ?? getWalletAddress(publicKey),
+    [profileWalletAddress, publicKey]
+  );
+  const [loadingLineIndex, setLoadingLineIndex] = useState(0);
+  const [insights, setInsights] = useState<Insight[]>([]);
+  const [visibleInsightCount, setVisibleInsightCount] = useState(0);
+  const [showTraderSelection, setShowTraderSelection] = useState(false);
+  const [selectionMessage, setSelectionMessage] = useState("");
+  const [selectedStyle, setSelectedStyle] = useState<TraderStyle>();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (!isLoading) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      setLoadingLineIndex((index) => (index + 1) % LOADING_LINES.length);
+    }, LOADING_LINE_DURATION_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [isLoading]);
+
+  useEffect(() => {
+    if (!walletAddress) {
+      setSelectionMessage(
+        "We couldn't read your full history yet — connect again later for deeper insights."
+      );
+      setShowTraderSelection(true);
+      setIsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const fetchOnboardingData = async () => {
+      try {
+        setIsLoading(true);
+        setShowTraderSelection(false);
+        setSelectionMessage("");
+
+        const pnlUrl = new URL("/api/wallet/pnl", window.location.origin);
+        const tokensUrl = new URL("/api/wallet/pnl/tokens", window.location.origin);
+        pnlUrl.searchParams.set("address", walletAddress);
+        tokensUrl.searchParams.set("address", walletAddress);
+
+        const [pnlResponse, tokensResponse] = await Promise.all([
+          fetch(pnlUrl, { signal: controller.signal }),
+          fetch(tokensUrl, { signal: controller.signal })
+        ]);
+        const [pnlData, tokensData] = await Promise.all([
+          pnlResponse.json(),
+          tokensResponse.json()
+        ]);
+
+        if (!pnlResponse.ok || !tokensResponse.ok) {
+          throw new Error("Failed to fetch onboarding analysis data.");
+        }
+
+        const totalStats = unwrapTotalStats(pnlData);
+        const tokenData = unwrapTokenStats(tokensData);
+        console.log(
+          "Cielo token sample:",
+          JSON.stringify(tokenData.slice(0, 5), null, 2)
+        );
+        const tokensTradedTotal =
+          getNumber(totalStats.tokens_traded) ?? tokenData.length;
+
+        setIsLoading(false);
+
+        if (tokensTradedTotal === 0) {
+          setSelectionMessage(
+            "Looks like this wallet is new to trading. Your owl will start learning as you trade."
+          );
+          setShowTraderSelection(true);
+          return;
+        }
+
+        if (tokenData.length === 0) {
+          setSelectionMessage(
+            "We couldn't read your full history yet — connect again later for deeper insights."
+          );
+          setShowTraderSelection(true);
+          return;
+        }
+
+        setInsights(buildInsights(totalStats, tokenData));
+        setVisibleInsightCount(0);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+
+        console.error("ONBOARDING ANALYSIS ERROR:", error);
+        setIsLoading(false);
+        setSelectionMessage(
+          "We couldn't read your full history yet — connect again later for deeper insights."
+        );
+        setShowTraderSelection(true);
+      }
+    };
+
+    fetchOnboardingData();
+
+    return () => controller.abort();
+  }, [walletAddress]);
+
+  useEffect(() => {
+    if (isLoading || insights.length === 0 || showTraderSelection) {
+      return;
+    }
+
+    if (visibleInsightCount < insights.length) {
+      const timerId = window.setTimeout(
+        () => setVisibleInsightCount((count) => count + 1),
+        visibleInsightCount === 0 ? 150 : INSIGHT_REVEAL_DELAY_MS
+      );
+
+      return () => window.clearTimeout(timerId);
+    }
+
+    const timerId = window.setTimeout(
+      () => setShowTraderSelection(true),
+      TRADER_STYLE_REVEAL_DELAY_MS
+    );
+
+    return () => window.clearTimeout(timerId);
+  }, [insights.length, isLoading, showTraderSelection, visibleInsightCount]);
+
+  const saveTraderStyle = async () => {
+    if (!selectedStyle || !walletAddress) {
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      const supabase = createSupabaseClient();
+      const { error } = await supabase
+        .from("users")
+        .update({
+          has_completed_onboarding: true,
+          trader_style: selectedStyle
+        })
+        .eq("wallet_address", walletAddress);
+
+      if (error) {
+        throw error;
+      }
+
+      router.push("/dashboard");
+    } catch (error) {
+      console.error("ONBOARDING SAVE ERROR:", error);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <main className="onboardingPage">
+      <section className="onboardingPanel" aria-label="Prowl onboarding analysis">
+        <img
+          alt="Prowl owl"
+          className="onboardingOwl"
+          height="80"
+          src="/ProwlLogoTRANSPARENT.png"
+          width="80"
+        />
+
+        {isLoading ? (
+          <p className="onboardingLoadingText" key={loadingLineIndex}>
+            {LOADING_LINES[loadingLineIndex]}
+          </p>
+        ) : null}
+
+        {!isLoading && selectionMessage ? (
+          <p className="onboardingMessage">{selectionMessage}</p>
+        ) : null}
+
+        {!isLoading && insights.length > 0 ? (
+          <div className="onboardingInsights">
+            {insights.slice(0, visibleInsightCount).map((insight) => (
+              <article className="onboardingInsight" key={insight.label}>
+                <p className="onboardingInsightLabel">{insight.label}</p>
+                <h2>{insight.main}</h2>
+                <p>{insight.sub}</p>
+              </article>
+            ))}
+          </div>
+        ) : null}
+
+        {showTraderSelection ? (
+          <section className="traderStyleSection" aria-label="Trader style">
+            <h1>What kind of trader do you want to be?</h1>
+            <p>This shapes how your owl coaches you.</p>
+
+            <div className="traderStyleGrid">
+              {TRADER_STYLES.map((style) => (
+                <button
+                  className={
+                    selectedStyle === style.id
+                      ? "traderStyleCard selected"
+                      : "traderStyleCard"
+                  }
+                  key={style.id}
+                  onClick={() => setSelectedStyle(style.id)}
+                  type="button"
+                >
+                  <span>{style.title}</span>
+                  <small>{style.description}</small>
+                </button>
+              ))}
+            </div>
+
+            {selectedStyle ? (
+              <button
+                className="onboardingEnterButton"
+                disabled={isSaving}
+                onClick={saveTraderStyle}
+                type="button"
+              >
+                Enter Prowl
+              </button>
+            ) : null}
+          </section>
+        ) : null}
+      </section>
+    </main>
+  );
+}

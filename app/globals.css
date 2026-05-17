@@ -146,15 +146,121 @@ input {
 }
 
 .landingHero {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   width: 100%;
+  overflow: hidden;
+}
+
+.memeLogoDecoration {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 50%;
+  filter: grayscale(1);
+  opacity: 0.07;
+  pointer-events: none;
+  user-select: none;
+}
+
+.memeLogoBanana {
+  width: 58px;
+  height: 58px;
+}
+
+.memeLogoBurnie {
+  width: 64px;
+  height: 64px;
+}
+
+.memeLogoChillhouse {
+  width: 62px;
+  height: 62px;
+}
+
+.memeLogoDoge {
+  width: 90px;
+  height: 90px;
+}
+
+.memeLogoFwog {
+  width: 66px;
+  height: 66px;
+}
+
+.memeLogoGrok {
+  width: 56px;
+  height: 56px;
+}
+
+.memeLogoJoy {
+  width: 60px;
+  height: 60px;
+}
+
+.memeLogoMoodeng {
+  width: 80px;
+  height: 80px;
+}
+
+.memeLogoPepe {
+  width: 80px;
+  height: 80px;
+}
+
+.memeLogoPill {
+  width: 54px;
+  height: 54px;
+}
+
+.memeLogoPnut {
+  width: 64px;
+  height: 64px;
+}
+
+.memeLogoPopcat {
+  width: 75px;
+  height: 75px;
+}
+
+.memeLogoSolana {
+  width: 58px;
+  height: 58px;
+}
+
+.memeLogoTrollface {
+  width: 65px;
+  height: 65px;
+}
+
+.memeLogoTungtung {
+  width: 60px;
+  height: 60px;
+}
+
+.memeLogoWif {
+  width: 85px;
+  height: 85px;
+}
+
+.memeLogoX {
+  width: 52px;
+  height: 52px;
+}
+
+.memeLogoWojak {
+  width: 70px;
+  height: 70px;
 }
 
 .landingHeroContent {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -307,6 +413,181 @@ input {
   padding: 20px 36px;
   color: rgba(19, 19, 20, 0.25);
   font-size: 11px;
+}
+
+.onboardingPage {
+  position: relative;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  overflow: hidden;
+  padding: 2rem;
+  background: #f5f0eb;
+  color: #131314;
+}
+
+.onboardingPage::before,
+.onboardingPage::after {
+  pointer-events: none;
+  position: absolute;
+  inset: -20%;
+  z-index: 0;
+  content: "";
+}
+
+.onboardingPage::before {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 280 280' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.68' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.58'/%3E%3C/svg%3E");
+  opacity: 0.14;
+  animation: landingGrain 7s steps(2, end) infinite;
+}
+
+.onboardingPage::after {
+  background-image:
+    radial-gradient(rgba(19, 19, 20, 0.07) 0.45px, transparent 0.45px);
+  background-size: 4px 4px;
+  opacity: 0.07;
+  animation: landingGrain 4s steps(2, end) infinite reverse;
+}
+
+.onboardingPanel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 560px);
+  text-align: center;
+}
+
+.onboardingOwl {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  margin-bottom: 26px;
+}
+
+.onboardingLoadingText,
+.onboardingMessage {
+  margin: 0;
+  color: rgba(19, 19, 20, 0.45);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  animation: onboardingFadeIn 800ms ease both;
+}
+
+.onboardingInsights {
+  display: grid;
+  gap: 34px;
+  width: 100%;
+}
+
+.onboardingInsight {
+  animation: onboardingFadeIn 800ms ease both;
+}
+
+.onboardingInsightLabel {
+  margin: 0 0 10px;
+  color: rgba(19, 19, 20, 0.42);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.onboardingInsight h2,
+.traderStyleSection h1 {
+  margin: 0;
+  color: #131314;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+
+.onboardingInsight h2 {
+  font-size: 22px;
+  line-height: 1.18;
+}
+
+.onboardingInsight p:last-child,
+.traderStyleSection > p {
+  margin: 10px 0 0;
+  color: rgba(19, 19, 20, 0.45);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+}
+
+.traderStyleSection {
+  width: 100%;
+  animation: onboardingFadeIn 800ms ease both;
+}
+
+.traderStyleSection h1 {
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.traderStyleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.traderStyleCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 152px;
+  border: 0.5px solid rgba(19, 19, 20, 0.15);
+  border-radius: 12px;
+  padding: 24px;
+  background: transparent;
+  color: #131314;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.traderStyleCard:hover {
+  background: rgba(19, 19, 20, 0.03);
+}
+
+.traderStyleCard.selected {
+  border: 1.5px solid #131314;
+}
+
+.traderStyleCard span {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+
+.traderStyleCard small {
+  color: rgba(19, 19, 20, 0.45);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.onboardingEnterButton {
+  min-height: 42px;
+  border: 0;
+  border-radius: 100px;
+  margin-top: 28px;
+  padding: 12px 24px;
+  background: #131314;
+  color: #f5f0eb;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.onboardingEnterButton:disabled {
+  cursor: wait;
+  opacity: 0.72;
 }
 
 .connectView {
@@ -646,6 +927,24 @@ input {
   width: min(100%, 42rem);
   animation: fadeIn 420ms ease both;
   text-align: center;
+}
+
+.resetOnboardingButton {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  border: 0.5px solid rgba(19, 19, 20, 0.15);
+  border-radius: 100px;
+  padding: 6px 14px;
+  background: transparent;
+  color: rgba(19, 19, 20, 0.35);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.resetOnboardingButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .analyticsPanel {
@@ -1328,7 +1627,11 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
 }
 
 .liveTradeList {
-  min-height: 19rem;
+  height: 400px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+  scrollbar-width: thin;
 }
 
 .liveTradeEntry {
@@ -1507,6 +1810,16 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
 
   100% {
     transform: translate3d(-1%, 0, 0);
+  }
+}
+
+@keyframes onboardingFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
   }
 }
 

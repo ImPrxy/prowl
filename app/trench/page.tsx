@@ -72,12 +72,42 @@ type WalletPatterns = {
   patterns?: {
     buySizeStats?: {
       averageBuySizeSol?: number;
+      buyCount?: number;
     };
+    overtradingDetection?: {
+      hours?: Array<{
+        tradeCount?: number;
+      }>;
+    };
+    winRateByPositionSize?: Record<
+      string,
+      {
+        total?: number;
+        winRate?: number;
+        wins?: number;
+      }
+    >;
   };
+  totals?: {
+    closedPositions?: number;
+    tradesAnalyzed?: number;
+  };
+};
+
+type HistoricalAnalysisTrade = {
+  nativeSolAmount?: number;
+  side?: "BUY" | "SELL" | null;
+  signature?: string;
+  timestamp?: number | null;
+  tokenSymbol?: string | null;
 };
 
 const POSITION_CLOSE_RATIO = 0.95;
 const MAX_REALISTIC_PNL_PERCENT = 10_000;
+const MIN_GLOBAL_HISTORICAL_CLOSED_POSITIONS = 10;
+const MIN_OVERSIZED_ENTRY_HISTORY = 10;
+const MIN_OVERSIZED_WIN_RATE_HISTORY = 15;
+const MIN_SESSION_CLOSED_POSITIONS_FOR_WARNINGS = 5;
 
 function formatTime(date: Date) {
   return new Intl.DateTimeFormat("en", {
@@ -148,87 +178,107 @@ function formatHeldTime(seconds: number) {
 }
 
 function getTokenPositionSummaries(trades: TradeEntry[]) {
-  const summariesByToken = new Map<
-    string,
-    {
-      buyTokenAmount: number;
-      firstBuyAt: Date | null;
-      lastSellAt: Date | null;
-      latestTradeSide: "BUY" | "SELL" | null;
-      sellTokenAmount: number;
-      token: string;
-      tokenAmountIsKnown: boolean;
-      totalBuySol: number;
-      totalSellSol: number;
-    }
-  >();
+  type ActivePosition = {
+    buyTokenAmount: number;
+    firstBuyAt: Date;
+    lastSellAt: Date | null;
+    sellTokenAmount: number;
+    token: string;
+    tokenAmountIsKnown: boolean;
+    totalBuySol: number;
+    totalSellSol: number;
+  };
+
+  const activePositionsByToken = new Map<string, ActivePosition>();
+  const summaries: TokenPositionSummary[] = [];
   const sortedTrades = [...trades].sort(
     (a, b) => a.timestamp.getTime() - b.timestamp.getTime()
   );
 
-  for (const trade of sortedTrades) {
-    const summary =
-      summariesByToken.get(trade.token) ??
-      {
-        buyTokenAmount: 0,
-        firstBuyAt: null,
-        lastSellAt: null,
-        latestTradeSide: null,
-        sellTokenAmount: 0,
-        token: trade.token,
-        tokenAmountIsKnown: true,
-        totalBuySol: 0,
-        totalSellSol: 0
-      };
+  const toPositionSummary = (
+    position: ActivePosition,
+    closed: boolean
+  ): TokenPositionSummary => {
+    const tokenAmountHeld = position.tokenAmountIsKnown
+      ? Math.max(0, position.buyTokenAmount - position.sellTokenAmount)
+      : null;
 
+    return {
+      closed,
+      closedAt: closed ? position.lastSellAt : null,
+      firstBuyAt: position.firstBuyAt,
+      pnlSol: position.totalSellSol - position.totalBuySol,
+      remainingSolSpent: Math.max(0, position.totalBuySol - position.totalSellSol),
+      token: position.token,
+      tokenAmountHeld,
+      totalBuySol: position.totalBuySol,
+      totalSellSol: position.totalSellSol
+    };
+  };
+
+  const isPositionClosed = (position: ActivePosition) => {
+    const closedBySol =
+      position.totalSellSol >= position.totalBuySol * POSITION_CLOSE_RATIO;
+    const closedByTokenAmount =
+      position.tokenAmountIsKnown &&
+      position.buyTokenAmount > 0 &&
+      position.sellTokenAmount >= position.buyTokenAmount * POSITION_CLOSE_RATIO;
+    const closedByUnknownTokenExit =
+      !position.tokenAmountIsKnown && position.totalSellSol > 0;
+
+    return closedBySol || closedByTokenAmount || closedByUnknownTokenExit;
+  };
+
+  for (const trade of sortedTrades) {
     if (trade.side === "BUY") {
-      summary.totalBuySol += trade.amountSol;
-      summary.firstBuyAt ??= trade.timestamp;
+      const position =
+        activePositionsByToken.get(trade.token) ??
+        {
+          buyTokenAmount: 0,
+          firstBuyAt: trade.timestamp,
+          lastSellAt: null,
+          sellTokenAmount: 0,
+          token: trade.token,
+          tokenAmountIsKnown: true,
+          totalBuySol: 0,
+          totalSellSol: 0
+        };
+
+      position.totalBuySol += trade.amountSol;
       if (typeof trade.tokenAmount === "number") {
-        summary.buyTokenAmount += trade.tokenAmount;
+        position.buyTokenAmount += trade.tokenAmount;
       } else {
-        summary.tokenAmountIsKnown = false;
+        position.tokenAmountIsKnown = false;
       }
+
+      activePositionsByToken.set(trade.token, position);
     } else {
-      summary.totalSellSol += trade.amountSol;
-      summary.lastSellAt = trade.timestamp;
+      const position = activePositionsByToken.get(trade.token);
+
+      if (!position) {
+        continue;
+      }
+
+      position.totalSellSol += trade.amountSol;
+      position.lastSellAt = trade.timestamp;
       if (typeof trade.tokenAmount === "number") {
-        summary.sellTokenAmount += trade.tokenAmount;
+        position.sellTokenAmount += trade.tokenAmount;
+      }
+
+      if (isPositionClosed(position)) {
+        summaries.push(toPositionSummary(position, true));
+        activePositionsByToken.delete(trade.token);
+      } else {
+        activePositionsByToken.set(trade.token, position);
       }
     }
-
-    summary.latestTradeSide = trade.side;
-    summariesByToken.set(trade.token, summary);
   }
 
-  return [...summariesByToken.values()]
-    .filter((summary) => summary.totalBuySol > 0 && summary.firstBuyAt)
-    .map((summary): TokenPositionSummary => {
-      const closedBySol =
-        summary.totalSellSol >= summary.totalBuySol * POSITION_CLOSE_RATIO;
-      const closedByTokenAmount =
-        summary.tokenAmountIsKnown &&
-        summary.buyTokenAmount > 0 &&
-        summary.sellTokenAmount >= summary.buyTokenAmount * POSITION_CLOSE_RATIO;
-      const closedByExitSell =
-        summary.totalSellSol > 0 && summary.latestTradeSide === "SELL";
-      const closed = closedBySol || closedByTokenAmount || closedByExitSell;
-      const tokenAmountHeld = summary.tokenAmountIsKnown
-        ? Math.max(0, summary.buyTokenAmount - summary.sellTokenAmount)
-        : null;
+  for (const position of activePositionsByToken.values()) {
+    summaries.push(toPositionSummary(position, false));
+  }
 
-      return {
-        closed,
-        closedAt: closed ? summary.lastSellAt : null,
-        firstBuyAt: summary.firstBuyAt ?? new Date(),
-        pnlSol: summary.totalSellSol - summary.totalBuySol,
-        remainingSolSpent: Math.max(0, summary.totalBuySol - summary.totalSellSol),
-        token: summary.token,
-        tokenAmountHeld,
-        totalBuySol: summary.totalBuySol,
-        totalSellSol: summary.totalSellSol
-      };
-    });
+  return summaries;
 }
 
 function buildOpenPositions(
@@ -284,6 +334,51 @@ function getClosedPositions(summaries: TokenPositionSummary[]) {
     );
 }
 
+function average(values: number[]) {
+  if (values.length === 0) {
+    return 0;
+  }
+
+  return values.reduce((total, value) => total + value, 0) / values.length;
+}
+
+function standardDeviation(values: number[]) {
+  if (values.length < 2) {
+    return 0;
+  }
+
+  const mean = average(values);
+  const variance = average(values.map((value) => (value - mean) ** 2));
+
+  return Math.sqrt(variance);
+}
+
+function parseHistoricalTrade(trade: HistoricalAnalysisTrade): TradeEntry | null {
+  const side = trade.side;
+  const amountSol = Number(trade.nativeSolAmount);
+  const timestamp = trade.timestamp;
+  const token = trade.tokenSymbol?.trim();
+
+  if (
+    (side !== "BUY" && side !== "SELL") ||
+    !Number.isFinite(amountSol) ||
+    amountSol <= 0 ||
+    typeof timestamp !== "number" ||
+    !token
+  ) {
+    return null;
+  }
+
+  return {
+    amountSol,
+    id: trade.signature ?? `${token}-${timestamp}-${side}`,
+    pnlSol: side === "SELL" ? amountSol : -amountSol,
+    side,
+    timestamp: new Date(timestamp * 1000),
+    token
+  };
+}
+
 export default function TrenchPage() {
   const { walletAddress } = useWalletProfile();
   const [trades, setTrades] = useState<TradeEntry[]>([]);
@@ -298,8 +393,10 @@ export default function TrenchPage() {
   const [tokenPrices, setTokenPrices] = useState<Record<string, TokenPrice>>({});
   const [now, setNow] = useState(() => new Date());
   const [patterns, setPatterns] = useState<WalletPatterns>();
+  const [historicalTrades, setHistoricalTrades] = useState<TradeEntry[]>([]);
   const warningTimerRef = useRef<number | undefined>(undefined);
   const patternsRef = useRef<WalletPatterns | undefined>(undefined);
+  const historicalTradesRef = useRef<TradeEntry[]>([]);
 
   const positionSummaries = useMemo(
     () => getTokenPositionSummaries(trades),
@@ -313,12 +410,11 @@ export default function TrenchPage() {
     (total, position) => total + position.pnlSol,
     0
   );
+  const sessionWins = closedPositions.filter((position) => position.win).length;
   const sessionWinRate =
     closedPositions.length === 0
       ? 0
-      : (closedPositions.filter((position) => position.win).length /
-          closedPositions.length) *
-        100;
+      : (sessionWins / closedPositions.length) * 100;
   const currentPositions = useMemo(
     () => buildOpenPositions(positionSummaries, tokenPrices, now),
     [now, positionSummaries, tokenPrices]
@@ -333,6 +429,10 @@ export default function TrenchPage() {
   useEffect(() => {
     patternsRef.current = patterns;
   }, [patterns]);
+
+  useEffect(() => {
+    historicalTradesRef.current = historicalTrades;
+  }, [historicalTrades]);
 
   useEffect(() => {
     if (!watchedWalletAddress && walletAddress) {
@@ -402,8 +502,36 @@ export default function TrenchPage() {
     trade: TradeEntry,
     previousTrades: TradeEntry[]
   ) => {
-    const averageBuySize =
-      patternsRef.current?.patterns?.buySizeStats?.averageBuySizeSol ?? 0;
+    const historicalTradesForWarnings = historicalTradesRef.current;
+    const historicalClosedPositionsForWarnings = getClosedPositions(
+      getTokenPositionSummaries(historicalTradesForWarnings)
+    );
+    const patternData = patternsRef.current;
+    const historicalClosedCount = Math.max(
+      historicalClosedPositionsForWarnings.length,
+      Number(patternData?.totals?.closedPositions ?? 0)
+    );
+    const historicalTradeTotal = Math.max(
+      historicalTradesForWarnings.length,
+      Number(patternData?.totals?.tradesAnalyzed ?? 0),
+      historicalClosedCount
+    );
+    const hasEnoughData = (minimumTrades: number) =>
+      historicalClosedCount >= MIN_GLOBAL_HISTORICAL_CLOSED_POSITIONS &&
+      historicalTradeTotal >= minimumTrades;
+
+    if (!hasEnoughData(MIN_GLOBAL_HISTORICAL_CLOSED_POSITIONS)) {
+      return null;
+    }
+
+    const historicalBuySizesForWarnings = historicalTradesForWarnings
+      .filter((historicalTrade) => historicalTrade.side === "BUY")
+      .map((historicalTrade) => historicalTrade.amountSol)
+      .filter((amount) => amount > 0);
+    const averageBuySize = average(historicalBuySizesForWarnings);
+    const buySizeStandardDeviation = standardDeviation(
+      historicalBuySizesForWarnings
+    );
     const previousPositionSummaries = getTokenPositionSummaries(previousTrades);
     const previousClosedPositions = getClosedPositions(
       previousPositionSummaries
@@ -419,43 +547,84 @@ export default function TrenchPage() {
 
     if (
       trade.side === "BUY" &&
+      hasEnoughData(MIN_OVERSIZED_ENTRY_HISTORY) &&
+      historicalBuySizesForWarnings.length >= MIN_OVERSIZED_ENTRY_HISTORY &&
       averageBuySize > 0 &&
-      trade.amountSol >= averageBuySize * 1.5
+      buySizeStandardDeviation > 0 &&
+      trade.amountSol > averageBuySize + buySizeStandardDeviation * 2
     ) {
-      return "Larger than usual position size — your win rate drops on oversized entries";
+      const overallWinRate =
+        historicalClosedPositionsForWarnings.length === 0
+          ? 0
+          : (historicalClosedPositionsForWarnings.filter((position) => position.win)
+              .length /
+              historicalClosedPositionsForWarnings.length) *
+            100;
+      const largePositionStats =
+        patternData?.patterns?.winRateByPositionSize?.large;
+      const largePositionWinRate = Number(largePositionStats?.winRate);
+      const largePositionSampleSize = Number(largePositionStats?.total ?? 0);
+
+      if (
+        hasEnoughData(MIN_OVERSIZED_WIN_RATE_HISTORY) &&
+        largePositionSampleSize > 0 &&
+        Number.isFinite(largePositionWinRate) &&
+        largePositionWinRate < overallWinRate
+      ) {
+        return `This ${trade.amountSol.toFixed(2)} SOL entry is unusually large for you — oversized entries win ${largePositionWinRate.toFixed(1)}% vs ${overallWinRate.toFixed(1)}% overall`;
+      }
+
+      return `This ${trade.amountSol.toFixed(2)} SOL entry is more than 2 standard deviations above your usual ${averageBuySize.toFixed(2)} SOL size`;
+    }
+
+    const historicalLossOnThisToken =
+      trade.side === "BUY" &&
+      historicalClosedPositionsForWarnings.some(
+        (position) => position.token === trade.token && position.loss
+      );
+
+    if (historicalLossOnThisToken) {
+      return `You've bought ${trade.token} before and closed it at a loss`;
     }
 
     if (
       trade.side === "BUY" &&
-      previousClosedPositions.length >= 3 &&
+      previousClosedPositions.length >= MIN_SESSION_CLOSED_POSITIONS_FOR_WARNINGS &&
       previousClosedPositions.slice(0, 3).every((position) => position.loss)
     ) {
       return "Possible revenge trade detected — your last 3 trades were losses";
     }
 
-    if (
-      trade.side === "SELL" &&
-      nextClosedPositions.length > previousClosedPositions.length &&
-      nextClosedPositions.length > 15
-    ) {
-      return `You have made ${nextClosedPositions.length} trades this session — overtrading detected, your win rate drops significantly above 10 trades per hour`;
-    }
-
-    const previousSameTokenSell = previousTrades.find(
-      (previousTrade) =>
-        trade.side === "BUY" &&
-        previousTrade.side === "SELL" &&
-        previousTrade.token === trade.token &&
-        trade.timestamp.getTime() - previousTrade.timestamp.getTime() <= 60_000
+    const sessionMinutes = Math.max(
+      1,
+      (trade.timestamp.getTime() - sessionStartedAt.getTime()) / 60_000
     );
+    const currentSessionTradesPerHour =
+      (nextClosedPositions.length / sessionMinutes) * 60;
+    const historicalTradesPerHour =
+      patternData?.patterns?.overtradingDetection?.hours
+        ? average(
+            patternData.patterns.overtradingDetection.hours
+              .map((hour) => Number(hour.tradeCount))
+              .filter((count) => Number.isFinite(count) && count > 0)
+          )
+        : 0;
 
-    if (previousSameTokenSell) {
-      return "Re-entering a token you just sold — this pattern has a low win rate historically";
+    if (
+      trade.side === "SELL" &&
+      nextClosedPositions.length > previousClosedPositions.length &&
+      nextTrades.length >= MIN_SESSION_CLOSED_POSITIONS_FOR_WARNINGS &&
+      nextClosedPositions.length >= MIN_SESSION_CLOSED_POSITIONS_FOR_WARNINGS &&
+      historicalTradesPerHour > 0 &&
+      currentSessionTradesPerHour > historicalTradesPerHour * 1.5
+    ) {
+      return `You've closed ${nextClosedPositions.length} trades in ${Math.round(sessionMinutes)} minutes — ${currentSessionTradesPerHour.toFixed(1)} trades/hour vs your ${historicalTradesPerHour.toFixed(1)} historical average`;
     }
 
     if (
       trade.side === "SELL" &&
       nextClosedPositions.length > previousClosedPositions.length &&
+      nextClosedPositions.length >= MIN_SESSION_CLOSED_POSITIONS_FOR_WARNINGS &&
       nextSessionPnl < -5
     ) {
       return `You are down ${Math.abs(nextSessionPnl).toFixed(2)} SOL this session — consider taking a break`;
@@ -483,6 +652,7 @@ export default function TrenchPage() {
 
     if (!walletToQuery) {
       setPatterns(undefined);
+      setHistoricalTrades([]);
       return;
     }
 
@@ -513,7 +683,43 @@ export default function TrenchPage() {
       }
     };
 
+    const fetchHistoricalTrades = async () => {
+      try {
+        const analysisUrl = new URL("/api/wallet/analysis", window.location.origin);
+        analysisUrl.searchParams.set("address", walletToQuery);
+
+        const response = await fetch(analysisUrl, {
+          signal: controller.signal
+        });
+        const analysisData = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            analysisData?.error ?? "Failed to fetch historical trades."
+          );
+        }
+
+        const parsedTrades = Array.isArray(analysisData)
+          ? analysisData
+              .map((trade) =>
+                parseHistoricalTrade(trade as HistoricalAnalysisTrade)
+              )
+              .filter((trade): trade is TradeEntry => Boolean(trade))
+          : [];
+
+        setHistoricalTrades(parsedTrades);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+
+        console.error("HISTORICAL TRADE CHECKER ERROR:", error);
+        setHistoricalTrades([]);
+      }
+    };
+
     fetchPatterns();
+    fetchHistoricalTrades();
 
     return () => controller.abort();
   }, [sessionStartedAt, watchedWalletAddress]);
@@ -767,7 +973,7 @@ export default function TrenchPage() {
             </article>
             <article className="sessionStatCard">
               <p className="statLabel">Session Win Rate</p>
-              <p className="statValue">{sessionWinRate.toFixed(0)}%</p>
+              <p className="statValue">{sessionWinRate.toFixed(1)}%</p>
             </article>
           </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -11,6 +12,7 @@ import {
   YAxis
 } from "recharts";
 import { ProwlNavbar } from "../prowl-navbar";
+import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
 
 type CleanTrade = {
@@ -223,6 +225,51 @@ function isTradeInFilterWindow(trade: CleanTrade, filter: TimeFilter) {
   const cutoffTimestamp = Math.floor(Date.now() / 1000) - days * 86_400;
 
   return trade.timestamp >= cutoffTimestamp;
+}
+
+function ResetOnboardingButton({ walletAddress }: { walletAddress?: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const showResetOnboardingButton =
+    process.env.NODE_ENV === "development" ||
+    searchParams.get("reset_onboarding") === "true";
+
+  const resetOnboarding = async () => {
+    if (!walletAddress) {
+      return;
+    }
+
+    const supabase = createSupabaseClient();
+    const { error: resetError } = await supabase
+      .from("users")
+      .update({
+        has_completed_onboarding: false,
+        trader_style: null
+      })
+      .eq("wallet_address", walletAddress);
+
+    if (resetError) {
+      console.error("RESET ONBOARDING ERROR:", resetError);
+      return;
+    }
+
+    router.push("/");
+  };
+
+  if (!showResetOnboardingButton) {
+    return null;
+  }
+
+  return (
+    <button
+      className="resetOnboardingButton"
+      disabled={!walletAddress}
+      onClick={resetOnboarding}
+      type="button"
+    >
+      Reset onboarding
+    </button>
+  );
 }
 
 export default function Dashboard() {
@@ -697,6 +744,9 @@ export default function Dashboard() {
           </>
         ) : null}
       </section>
+      <Suspense fallback={null}>
+        <ResetOnboardingButton walletAddress={walletAddress} />
+      </Suspense>
     </main>
   );
 }
