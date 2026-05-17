@@ -15,15 +15,12 @@ type TotalStats = {
 };
 
 type TokenStats = {
-  avg_holding_time?: unknown;
-  average_holding_time_seconds?: unknown;
+  avg_buy_market_cap_usd?: unknown;
   first_trade?: unknown;
   holding_time_seconds?: unknown;
-  last_trade?: unknown;
-  realized_pnl_usd?: unknown;
-  timestamp?: unknown;
   total_buy_usd?: unknown;
   total_pnl_usd?: unknown;
+  num_swaps?: unknown;
 };
 
 type Insight = {
@@ -130,20 +127,15 @@ function unwrapTokenStats(value: unknown): TokenStats[] {
 }
 
 function getPnlUsd(token: TokenStats) {
-  return getNumber(token.realized_pnl_usd) ?? getNumber(token.total_pnl_usd) ?? 0;
+  return getNumber(token.total_pnl_usd) ?? 0;
 }
 
-function getRealizedPnlUsd(token: TokenStats) {
-  return getNumber(token.realized_pnl_usd) ?? getNumber(token.total_pnl_usd);
+function getTotalPnlUsd(token: TokenStats) {
+  return getNumber(token.total_pnl_usd);
 }
 
 function getHoldTimeSeconds(token: TokenStats) {
-  return (
-    getNumber(token.avg_holding_time) ??
-    getNumber(token.average_holding_time_seconds) ??
-    getNumber(token.holding_time_seconds) ??
-    0
-  );
+  return getNumber(token.holding_time_seconds) ?? 0;
 }
 
 function getTotalBuyUsd(token: TokenStats) {
@@ -151,12 +143,7 @@ function getTotalBuyUsd(token: TokenStats) {
 }
 
 function getTradeRecency(token: TokenStats) {
-  return (
-    getNumber(token.last_trade) ??
-    getNumber(token.timestamp) ??
-    getNumber(token.first_trade) ??
-    0
-  );
+  return getNumber(token.first_trade) ?? 0;
 }
 
 function formatCurrencyAmount(value: number) {
@@ -168,6 +155,18 @@ function formatCurrencyAmount(value: number) {
 
 function formatMinutes(seconds: number | null) {
   return seconds === null ? "—" : `${(seconds / 60).toFixed(1)}m`;
+}
+
+function formatMarketCap(value: number) {
+  if (value >= 1_000_000) {
+    return `$${(value / 1_000_000).toFixed(1)}M`;
+  }
+
+  if (value >= 1_000) {
+    return `$${(value / 1_000).toFixed(1)}k`;
+  }
+
+  return `$${Math.round(value).toLocaleString("en")}`;
 }
 
 function getWalletAddress(publicKey?: { toBase58: () => string } | null) {
@@ -192,29 +191,32 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   const rawWinRate =
     getNumber(totalStats.win_rate) ?? getNumber(totalStats.winrate) ?? 0;
   const winRate = Math.abs(rawWinRate) <= 1 ? rawWinRate * 100 : rawWinRate;
-  const winners = tokenData.filter((token) => getPnlUsd(token) > 0);
-  const losers = tokenData.filter((token) => getPnlUsd(token) < 0);
-  const validWinnerHoldTimes = winners
-    .map(getHoldTimeSeconds)
-    .filter((holdTime) => holdTime > 0);
-  const validLoserHoldTimes = losers
-    .map(getHoldTimeSeconds)
-    .filter((holdTime) => holdTime > 0);
+  const winners = tokenData.filter(
+    (token) => getPnlUsd(token) > 0 && getHoldTimeSeconds(token) > 0
+  );
+  const losers = tokenData.filter(
+    (token) => getPnlUsd(token) < 0 && getHoldTimeSeconds(token) > 0
+  );
+  const validWinnerHoldTimes = winners.map(getHoldTimeSeconds);
+  const validLoserHoldTimes = losers.map(getHoldTimeSeconds);
   const avgWinnerHoldTime =
     validWinnerHoldTimes.length > 0 ? average(validWinnerHoldTimes) : null;
   const avgLoserHoldTime =
     validLoserHoldTimes.length > 0 ? average(validLoserHoldTimes) : null;
   const pnlValues = tokenData
-    .map(getRealizedPnlUsd)
+    .map(getTotalPnlUsd)
     .filter((pnl): pnl is number => pnl !== null && pnl !== 0);
   const winningPnlValues = pnlValues.filter((pnl) => pnl > 0);
   const losingPnlValues = pnlValues.filter((pnl) => pnl < 0);
   const biggestWin =
     winningPnlValues.length > 0 ? Math.max(...winningPnlValues) : 0;
   const biggestLoss =
-    losingPnlValues.length > 0 ? Math.min(...losingPnlValues) : 0;
+    losingPnlValues.length > 0 ? Math.min(...losingPnlValues) : null;
   const panicSells = tokenData.filter(
-    (token) => getHoldTimeSeconds(token) < 60 && getPnlUsd(token) < 0
+    (token) =>
+      getHoldTimeSeconds(token) < 60 &&
+      getHoldTimeSeconds(token) > 0 &&
+      getPnlUsd(token) < 0
   ).length;
   const panicSellRate =
     tokensTradedTotal === 0 ? 0 : (panicSells / tokensTradedTotal) * 100;
@@ -253,6 +255,41 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   const sortedTokens = [...tokenData].sort(
     (a, b) => getTradeRecency(a) - getTradeRecency(b)
   );
+  const averageEntryMarketCaps = tokenData
+    .map((token) => getNumber(token.avg_buy_market_cap_usd))
+    .filter((marketCap): marketCap is number => marketCap !== null && marketCap > 0);
+  const averageEntryMarketCap =
+    averageEntryMarketCaps.length > 0 ? average(averageEntryMarketCaps) : null;
+  const entryInsight =
+    averageEntryMarketCap === null
+      ? {
+          label: "WHERE YOU ENTER",
+          main: "Not enough data yet",
+          sub: "Prowl needs market cap data before it can judge your entries."
+        }
+      : averageEntryMarketCap < 50_000
+        ? {
+            label: "WHERE YOU ENTER",
+            main: `You hunt early — average entry at ${formatMarketCap(
+              averageEntryMarketCap
+            )} market cap`,
+            sub: "High risk, high reward. You like finding things before they move."
+          }
+        : averageEntryMarketCap <= 500_000
+          ? {
+              label: "WHERE YOU ENTER",
+              main: `You enter at mid-cap — average ${formatMarketCap(
+                averageEntryMarketCap
+              )} market cap`,
+              sub: "Balanced risk. You wait for some confirmation before entering."
+            }
+          : {
+              label: "WHERE YOU ENTER",
+              main: `You buy late — average entry at ${formatMarketCap(
+                averageEntryMarketCap
+              )} market cap`,
+              sub: "You prefer safety over upside. Earlier entries could improve your ROI."
+            };
   let lossFollowedByLargerPositionCount = 0;
   let lossesWithNextTradeCount = 0;
 
@@ -312,7 +349,8 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
             : "Each position size needs at least 5 tokens before Prowl calls it."
         }
       : null,
-    hasEnoughData(10)
+    entryInsight,
+    hasEnoughData(10) && losingPnlValues.length > 0
       ? {
           label: "PANIC SELLING",
           main:
@@ -332,19 +370,29 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
     hasEnoughData(15)
       ? {
           label: "REVENGE TRADING",
-          main: hasRevengeTrading
-            ? "You size up after losses more than 30% of the time"
-            : "No significant revenge trading detected",
-          sub: hasRevengeTrading
-            ? "Emotional sizing is your biggest leak"
-            : "Your position sizing stays disciplined after losses"
+          main:
+            losingPnlValues.length === 0
+              ? "No losses to analyse yet"
+              : hasRevengeTrading
+                ? "You size up after losses more than 30% of the time"
+                : "No significant revenge trading detected",
+          sub:
+            losingPnlValues.length === 0
+              ? "Your owl needs losing trades before it can spot revenge sizing."
+              : hasRevengeTrading
+                ? "Emotional sizing is your biggest leak"
+                : "Your position sizing stays disciplined after losses"
         }
       : null,
     {
       label: "YOUR EXTREMES",
       main: `Best trade: +$${formatCurrencyAmount(
         Math.max(0, biggestWin)
-      )} · Worst trade: -$${formatCurrencyAmount(Math.min(0, biggestLoss))}`,
+      )} · Worst trade: ${
+        biggestLoss === null
+          ? "No losses on record"
+          : `-$${formatCurrencyAmount(biggestLoss)}`
+      }`,
       sub: "This is your range. The goal is to make the left number happen more."
     }
   ].filter((insight): insight is Insight => Boolean(insight));
