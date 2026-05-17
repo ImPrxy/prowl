@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Pencil } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ProwlNavbar } from "../prowl-navbar";
 import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
@@ -47,8 +47,13 @@ type OwlWarning = {
   timestamp: Date;
 };
 
-const TEST_WARNING =
-  "You have a 13% win rate on tokens above 500k mcap - trade wisely.";
+type WalletPatterns = {
+  patterns?: {
+    buySizeStats?: {
+      averageBuySizeSol?: number;
+    };
+  };
+};
 
 function formatTime(date: Date) {
   return new Intl.DateTimeFormat("en", {
@@ -187,6 +192,11 @@ export default function TrenchPage() {
   const [sessionStartedAt, setSessionStartedAt] = useState(() => new Date());
   const [tokenPrices, setTokenPrices] = useState<Record<string, TokenPrice>>({});
   const [now, setNow] = useState(() => new Date());
+  const [patterns, setPatterns] = useState<WalletPatterns>();
+  const warningTimerRef = useRef<number | undefined>(undefined);
+  const patternsRef = useRef<WalletPatterns | undefined>(undefined);
+  const sessionPnlRef = useRef(0);
+  const tradesRef = useRef<TradeEntry[]>([]);
 
   const sessionPnl = trades.reduce((total, trade) => total + trade.pnlSol, 0);
   const sessionWinRate =
@@ -221,33 +231,24 @@ export default function TrenchPage() {
   const openPositionTokenKey = openPositionTokens.join("|");
 
   useEffect(() => {
+    patternsRef.current = patterns;
+  }, [patterns]);
+
+  useEffect(() => {
+    sessionPnlRef.current = sessionPnl;
+  }, [sessionPnl]);
+
+  useEffect(() => {
+    tradesRef.current = trades;
+  }, [trades]);
+
+  useEffect(() => {
     if (!watchedWalletAddress && walletAddress) {
       setWatchedWalletAddress(walletAddress);
       setWalletDraft(walletAddress);
       setSessionStartedAt(new Date());
     }
   }, [walletAddress, watchedWalletAddress]);
-
-  useEffect(() => {
-    const warningTimer = window.setTimeout(() => {
-      const warning = {
-        id: crypto.randomUUID(),
-        message: TEST_WARNING,
-        timestamp: new Date()
-      };
-
-      setWarnings((currentWarnings) => [warning, ...currentWarnings].slice(0, 3));
-      setActiveWarning(warning);
-      setIsOwlAlerting(true);
-
-      window.setTimeout(() => {
-        setActiveWarning(undefined);
-        setIsOwlAlerting(false);
-      }, 5_000);
-    }, 5_000);
-
-    return () => window.clearTimeout(warningTimer);
-  }, []);
 
   const submitWatchedWallet = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -278,14 +279,134 @@ export default function TrenchPage() {
   const restartSession = () => {
     setTrades([]);
     setTokenPrices({});
+    setWarnings([]);
+    setActiveWarning(undefined);
+    setIsOwlAlerting(false);
     setSessionStartedAt(new Date());
   };
+
+  const fireOwlWarning = (message: string) => {
+    const warning = {
+      id: crypto.randomUUID(),
+      message,
+      timestamp: new Date()
+    };
+
+    if (warningTimerRef.current) {
+      window.clearTimeout(warningTimerRef.current);
+    }
+
+    setWarnings((currentWarnings) => [warning, ...currentWarnings].slice(0, 3));
+    setActiveWarning(warning);
+    setIsOwlAlerting(true);
+
+    warningTimerRef.current = window.setTimeout(() => {
+      setActiveWarning(undefined);
+      setIsOwlAlerting(false);
+    }, 8_000);
+  };
+
+  const getWarningForTrade = (
+    trade: TradeEntry,
+    previousTrades: TradeEntry[]
+  ) => {
+    const averageBuySize =
+      patternsRef.current?.patterns?.buySizeStats?.averageBuySizeSol ?? 0;
+
+    if (
+      trade.side === "BUY" &&
+      averageBuySize > 0 &&
+      trade.amountSol >= averageBuySize * 1.5
+    ) {
+      return "Larger than usual position size — your win rate drops on oversized entries";
+    }
+
+    if (
+      trade.side === "BUY" &&
+      previousTrades.length >= 3 &&
+      previousTrades.slice(0, 3).every((previousTrade) => previousTrade.pnlSol < 0)
+    ) {
+      return "Possible revenge trade detected — your last 3 trades were losses";
+    }
+
+    if (previousTrades.length + 1 > 15) {
+      return `You have made ${previousTrades.length + 1} trades this session — overtrading detected, your win rate drops significantly above 10 trades per hour`;
+    }
+
+    const previousSameTokenSell = previousTrades.find(
+      (previousTrade) =>
+        trade.side === "BUY" &&
+        previousTrade.side === "SELL" &&
+        previousTrade.token === trade.token &&
+        trade.timestamp.getTime() - previousTrade.timestamp.getTime() <= 60_000
+    );
+
+    if (previousSameTokenSell) {
+      return "Re-entering a token you just sold — this pattern has a low win rate historically";
+    }
+
+    const nextSessionPnl = sessionPnlRef.current + trade.pnlSol;
+
+    if (nextSessionPnl < -5) {
+      return `You are down ${Math.abs(nextSessionPnl).toFixed(2)} SOL this session — consider taking a break`;
+    }
+
+    return null;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (warningTimerRef.current) {
+        window.clearTimeout(warningTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const timerId = window.setInterval(() => setNow(new Date()), 1_000);
 
     return () => window.clearInterval(timerId);
   }, []);
+
+  useEffect(() => {
+    const walletToQuery = watchedWalletAddress.trim();
+
+    if (!walletToQuery) {
+      setPatterns(undefined);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const fetchPatterns = async () => {
+      try {
+        const patternUrl = new URL("/api/wallet/patterns", window.location.origin);
+        patternUrl.searchParams.set("address", walletToQuery);
+        patternUrl.searchParams.set("sessionStart", sessionStartedAt.toISOString());
+
+        const response = await fetch(patternUrl, {
+          signal: controller.signal
+        });
+        const patternData = await response.json();
+
+        if (!response.ok) {
+          throw new Error(patternData?.error ?? "Failed to fetch wallet patterns.");
+        }
+
+        setPatterns(patternData as WalletPatterns);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+
+        console.error("PATTERN CHECKER ERROR:", error);
+      }
+    };
+
+    fetchPatterns();
+
+    return () => controller.abort();
+  }, [sessionStartedAt, watchedWalletAddress]);
 
   useEffect(() => {
     const walletToQuery = watchedWalletAddress.trim();
@@ -415,7 +536,19 @@ export default function TrenchPage() {
         return;
       }
 
-      setTrades((currentTrades) => [trade, ...currentTrades].slice(0, 50));
+      setTrades((currentTrades) => {
+        if (currentTrades.some((currentTrade) => currentTrade.id === trade.id)) {
+          return currentTrades;
+        }
+
+        const warningMessage = getWarningForTrade(trade, currentTrades);
+
+        if (warningMessage) {
+          fireOwlWarning(warningMessage);
+        }
+
+        return [trade, ...currentTrades].slice(0, 50);
+      });
     });
 
     stream.addEventListener("error", (event) => {

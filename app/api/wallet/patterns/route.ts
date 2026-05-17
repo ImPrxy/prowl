@@ -259,6 +259,18 @@ function getOvertradingDetection(sortedTrades: AnalysisTrade[]) {
   };
 }
 
+function getBuySizeStats(sortedTrades: AnalysisTrade[]) {
+  const buySizes = sortedTrades
+    .filter((trade) => getTradeSide(trade) === "BUY")
+    .map(getTradeAmount)
+    .filter((amount) => amount > 0);
+
+  return {
+    averageBuySizeSol: average(buySizes),
+    buyCount: buySizes.length
+  };
+}
+
 function getWinRateByHour(outcomes: PositionOutcome[]) {
   const hourStats = new Map<number, { total: number; wins: number }>();
 
@@ -386,6 +398,7 @@ export async function GET(request: Request) {
     patterns: {
       averageHoldTime: getAverageHoldTimes(outcomes),
       biggestWinLoss: getBiggestWinLoss(outcomes),
+      buySizeStats: getBuySizeStats(sortedTrades),
       newTokenVsOldTokenWinRate: getNewTokenWinRate(outcomes),
       overtradingDetection: getOvertradingDetection(sortedTrades),
       panicSellRate: getPanicSellRate(outcomes),
