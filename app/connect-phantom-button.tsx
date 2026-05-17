@@ -26,7 +26,17 @@ function getPhantomProvider() {
   return (window as Window & { solana?: PhantomProvider }).solana;
 }
 
-export function ConnectPhantomButton() {
+type ConnectPhantomButtonProps = {
+  buttonClassName?: string;
+  buttonLabel?: string;
+  connectViewClassName?: string;
+};
+
+export function ConnectPhantomButton({
+  buttonClassName = "connectButton",
+  buttonLabel = "Connect Phantom Wallet",
+  connectViewClassName = "connectView"
+}: ConnectPhantomButtonProps) {
   const router = useRouter();
   const { select, wallets } = useWallet();
   const { setProfile } = useWalletProfile();
@@ -166,14 +176,20 @@ export function ConnectPhantomButton() {
   }
 
   return (
-    <div className={view === "fading" ? "connectView fadeOut" : "connectView"}>
+    <div
+      className={
+        view === "fading"
+          ? `${connectViewClassName} fadeOut`
+          : connectViewClassName
+      }
+    >
       <button
-        className="connectButton"
+        className={buttonClassName}
         disabled={isConnecting}
         onClick={connectPhantom}
         type="button"
       >
-        Connect Phantom Wallet
+        {buttonLabel}
       </button>
     </div>
   );
