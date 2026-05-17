@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, Pencil } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ProwlNavbar } from "../prowl-navbar";
+import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
 
 type TradeEntry = {
@@ -12,6 +13,7 @@ type TradeEntry = {
   pnlSol: number;
   side: "BUY" | "SELL";
   timestamp: Date;
+  tokenAmount?: number | null;
 };
 
 type LiveTradeRow = {
@@ -19,9 +21,24 @@ type LiveTradeRow = {
   signature: string;
   sol_amount: number | string | null;
   timestamp: string;
+  token_amount?: number | string | null;
   token_symbol?: string | null;
   trade_type?: string | null;
   wallet_address: string;
+};
+
+type CurrentPosition = {
+  entryPriceUsd: number | null;
+  heldSeconds: number;
+  pnlPercent: number | null;
+  solSpent: number;
+  token: string;
+  tokenAmount: number | null;
+};
+
+type TokenPrice = {
+  priceUsd: number | null;
+  unavailable: boolean;
 };
 
 type OwlWarning = {
@@ -73,6 +90,12 @@ function getTradeAmount(row: LiveTradeRow) {
   return Number.isFinite(amount) ? amount : 0;
 }
 
+function getTradeTokenAmount(row: LiveTradeRow) {
+  const amount = Number(row.token_amount);
+
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
 function parseLiveTrade(row: LiveTradeRow): TradeEntry {
   const side = getTradeSide(row);
   const amountSol = getTradeAmount(row);
@@ -83,8 +106,72 @@ function parseLiveTrade(row: LiveTradeRow): TradeEntry {
     amountSol,
     pnlSol: side === "SELL" ? amountSol : -amountSol,
     side,
-    timestamp: new Date(row.timestamp)
+    timestamp: new Date(row.timestamp),
+    tokenAmount: getTradeTokenAmount(row)
   };
+}
+
+function formatHeldTime(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+
+  return `${minutes}m ${remainingSeconds}s`;
+}
+
+function buildOpenPositions(
+  trades: TradeEntry[],
+  prices: Record<string, TokenPrice>,
+  now: Date
+): CurrentPosition[] {
+  const openBuysByToken = new Map<string, TradeEntry[]>();
+  const sortedTrades = [...trades].sort(
+    (a, b) => a.timestamp.getTime() - b.timestamp.getTime()
+  );
+
+  for (const trade of sortedTrades) {
+    if (trade.side === "BUY") {
+      openBuysByToken.set(trade.token, [
+        ...(openBuysByToken.get(trade.token) ?? []),
+        trade
+      ]);
+      continue;
+    }
+
+    const openBuys = openBuysByToken.get(trade.token) ?? [];
+    openBuys.shift();
+    openBuysByToken.set(trade.token, openBuys);
+  }
+
+  return [...openBuysByToken.entries()]
+    .filter(([, openBuys]) => openBuys.length > 0)
+    .map(([token, openBuys]) => {
+      const solSpent = openBuys.reduce((total, trade) => total + trade.amountSol, 0);
+      const tokenAmounts = openBuys.map((trade) => trade.tokenAmount);
+      const tokenAmount = tokenAmounts.every(
+        (amount): amount is number => typeof amount === "number" && amount > 0
+      )
+        ? tokenAmounts.reduce((total, amount) => total + amount, 0)
+        : null;
+      const entryPriceUsd = tokenAmount ? solSpent / tokenAmount : null;
+      const currentPriceUsd = prices[token]?.priceUsd ?? null;
+      const pnlPercent =
+        entryPriceUsd && currentPriceUsd
+          ? ((currentPriceUsd - entryPriceUsd) / entryPriceUsd) * 100
+          : null;
+      const openedAt = openBuys[0]?.timestamp ?? now;
+
+      return {
+        entryPriceUsd,
+        heldSeconds: Math.max(
+          0,
+          Math.floor((now.getTime() - openedAt.getTime()) / 1000)
+        ),
+        pnlPercent,
+        solSpent,
+        token,
+        tokenAmount
+      };
+    });
 }
 
 export default function TrenchPage() {
@@ -98,6 +185,8 @@ export default function TrenchPage() {
   const [walletDraft, setWalletDraft] = useState("");
   const [isEditingWallet, setIsEditingWallet] = useState(false);
   const [sessionStartedAt, setSessionStartedAt] = useState(() => new Date());
+  const [tokenPrices, setTokenPrices] = useState<Record<string, TokenPrice>>({});
+  const [now, setNow] = useState(() => new Date());
 
   const sessionPnl = trades.reduce((total, trade) => total + trade.pnlSol, 0);
   const sessionWinRate =
@@ -105,6 +194,31 @@ export default function TrenchPage() {
       ? 0
       : (trades.filter((trade) => trade.pnlSol > 0).length / trades.length) *
         100;
+  const currentPositions = useMemo(
+    () => buildOpenPositions(trades, tokenPrices, now),
+    [now, tokenPrices, trades]
+  );
+  const openPositionTokens = useMemo(() => {
+    const openCountsByToken = new Map<string, number>();
+    const sortedTrades = [...trades].sort(
+      (a, b) => a.timestamp.getTime() - b.timestamp.getTime()
+    );
+
+    for (const trade of sortedTrades) {
+      const currentCount = openCountsByToken.get(trade.token) ?? 0;
+      openCountsByToken.set(
+        trade.token,
+        trade.side === "BUY"
+          ? currentCount + 1
+          : Math.max(0, currentCount - 1)
+      );
+    }
+
+    return [...openCountsByToken.entries()]
+      .filter(([, count]) => count > 0)
+      .map(([token]) => token);
+  }, [trades]);
+  const openPositionTokenKey = openPositionTokens.join("|");
 
   useEffect(() => {
     if (!watchedWalletAddress && walletAddress) {
@@ -163,8 +277,117 @@ export default function TrenchPage() {
 
   const restartSession = () => {
     setTrades([]);
+    setTokenPrices({});
     setSessionStartedAt(new Date());
   };
+
+  useEffect(() => {
+    const timerId = window.setInterval(() => setNow(new Date()), 1_000);
+
+    return () => window.clearInterval(timerId);
+  }, []);
+
+  useEffect(() => {
+    const walletToQuery = watchedWalletAddress.trim();
+
+    if (!walletToQuery) {
+      return;
+    }
+
+    const supabase = createSupabaseClient();
+
+    const fetchCurrentSessionTrades = async () => {
+      const { data, error } = await supabase
+        .from("live_trades")
+        .select(
+          "wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature"
+        )
+        .eq("wallet_address", walletToQuery)
+        .order("timestamp", { ascending: false })
+        .limit(50);
+
+      if (error) {
+        console.error("SUPABASE POSITIONS ERROR:", error);
+        return;
+      }
+
+      const sessionTrades = ((data ?? []) as LiveTradeRow[])
+        .map(parseLiveTrade)
+        .filter((trade) => trade.timestamp >= sessionStartedAt);
+
+      setTrades((currentTrades) => {
+        const tradesById = new Map(
+          [...currentTrades, ...sessionTrades].map((trade) => [trade.id, trade])
+        );
+
+        return [...tradesById.values()]
+          .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+          .slice(0, 50);
+      });
+    };
+
+    fetchCurrentSessionTrades();
+  }, [sessionStartedAt, watchedWalletAddress]);
+
+  useEffect(() => {
+    const tokens = openPositionTokenKey ? openPositionTokenKey.split("|") : [];
+
+    if (tokens.length === 0) {
+      setTokenPrices({});
+      return;
+    }
+
+    let isCancelled = false;
+
+    const fetchTokenPrices = async () => {
+      const priceEntries = await Promise.all(
+        tokens.map(async (token) => {
+          try {
+            const response = await fetch(
+              `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(
+                token
+              )}`
+            );
+
+            if (!response.ok) {
+              throw new Error(`DexScreener returned ${response.status}`);
+            }
+
+            const result = await response.json();
+            const pair = (result?.pairs ?? []).find(
+              (dexPair: { chainId?: string; priceUsd?: string }) =>
+                dexPair.chainId?.toLowerCase() === "solana" &&
+                dexPair.priceUsd
+            );
+            const priceUsd = Number(pair?.priceUsd);
+
+            return [
+              token,
+              {
+                priceUsd: Number.isFinite(priceUsd) ? priceUsd : null,
+                unavailable: !Number.isFinite(priceUsd)
+              }
+            ] as const;
+          } catch (error) {
+            console.error("DEXSCREENER PRICE ERROR:", token, error);
+            return [token, { priceUsd: null, unavailable: true }] as const;
+          }
+        })
+      );
+
+      if (!isCancelled) {
+        setTokenPrices(Object.fromEntries(priceEntries));
+      }
+    };
+
+    fetchTokenPrices();
+    const intervalId = window.setInterval(fetchTokenPrices, 15_000);
+
+    return () => {
+      isCancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [openPositionTokenKey]);
 
   useEffect(() => {
     const walletToWatch = watchedWalletAddress.trim();
@@ -306,6 +529,47 @@ export default function TrenchPage() {
           >
             Restart Session
           </button>
+        </section>
+
+        <section className="currentPositionsPanel" aria-label="Current positions">
+          <div className="sectionHeader">
+            <h2 className="sectionTitle">Current Positions</h2>
+            <p className="sectionSubtitle">Open trades this session</p>
+          </div>
+
+          <div className="currentPositionsList">
+            {currentPositions.length === 0 ? (
+              <p className="emptyFeedText">No open positions right now.</p>
+            ) : (
+              currentPositions.map((position) => (
+                <article className="currentPositionCard" key={position.token}>
+                  <div className="currentPositionHeader">
+                    <p className="tradeToken">{position.token}</p>
+                    {position.pnlPercent === null ? (
+                      <span className="positionPnl unavailable">
+                        price unavailable
+                      </span>
+                    ) : (
+                      <span
+                        className={
+                          position.pnlPercent >= 0
+                            ? "positionPnl financialPositive"
+                            : "positionPnl financialNegative"
+                        }
+                      >
+                        {position.pnlPercent >= 0 ? "+" : ""}
+                        {position.pnlPercent.toFixed(2)}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="currentPositionMeta">
+                    <span>{position.solSpent.toFixed(4)} SOL spent</span>
+                    <span>Held {formatHeldTime(position.heldSeconds)}</span>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
         </section>
 
         <section className="liveFeedPanel" aria-label="Live trade feed">

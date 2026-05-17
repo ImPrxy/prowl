@@ -12,6 +12,8 @@ type HeliusTokenTransfer = {
   fromUserAccount?: string;
   mint?: string;
   symbol?: string;
+  toUserAccount?: string;
+  tokenAmount?: number;
   tokenMint?: string;
   tokenSymbol?: string;
 };
@@ -57,6 +59,7 @@ type StreamTrade = {
   signature: string;
   sol_amount: number;
   timestamp: string;
+  token_amount: number | null;
   token_symbol: string | null;
   trade_type: "BUY" | "SELL";
   wallet_address: string;
@@ -78,6 +81,21 @@ function getTokenMint(transaction: HeliusTransaction) {
   });
 
   return transfer?.mint ?? transfer?.tokenMint ?? null;
+}
+
+function getTokenAmount(transaction: HeliusTransaction, walletAddress: string) {
+  const transfer = transaction.tokenTransfers?.find((tokenTransfer) => {
+    const mint = tokenTransfer.mint ?? tokenTransfer.tokenMint;
+
+    return (
+      mint &&
+      mint !== WRAPPED_SOL_MINT &&
+      (tokenTransfer.fromUserAccount === walletAddress ||
+        tokenTransfer.toUserAccount === walletAddress)
+    );
+  });
+
+  return typeof transfer?.tokenAmount === "number" ? transfer.tokenAmount : null;
 }
 
 async function resolveTokenSymbol(mint: string, heliusApiKey: string) {
@@ -201,6 +219,7 @@ async function parseStreamTrade(
     sol_amount: solAmount,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
       .toISOString(),
+    token_amount: getTokenAmount(transaction, walletAddress),
     token_symbol: recognizableTokenSymbol,
     trade_type: getTradeType(transaction, walletAddress),
     wallet_address: walletAddress

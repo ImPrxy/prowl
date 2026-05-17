@@ -919,13 +919,17 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
 
 .trenchLayout {
   display: grid;
-  grid-template-columns: minmax(18rem, 0.85fr) minmax(24rem, 1.45fr);
+  grid-template-columns:
+    minmax(17rem, 0.8fr)
+    minmax(18rem, 0.95fr)
+    minmax(24rem, 1.35fr);
   gap: 1rem;
-  width: min(100%, 76rem);
+  width: min(100%, 94rem);
   margin: 0 auto;
 }
 
 .owlCompanionCard,
+.currentPositionsPanel,
 .liveFeedPanel {
   border: 1px solid var(--border-soft);
   border-radius: 1.6rem;
@@ -1031,6 +1035,53 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
   border-color: var(--text-muted);
   background: var(--surface);
   color: var(--text-primary);
+}
+
+.currentPositionsPanel {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-height: 38rem;
+  padding: 1rem;
+}
+
+.currentPositionsList {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.currentPositionCard {
+  display: grid;
+  gap: 0.7rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  background: var(--surface);
+  padding: 0.9rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46);
+}
+
+.currentPositionHeader,
+.currentPositionMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.currentPositionMeta {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.positionPnl {
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.positionPnl.unavailable {
+  color: var(--text-muted);
+  font-weight: 600;
 }
 
 .liveFeedPanel {
