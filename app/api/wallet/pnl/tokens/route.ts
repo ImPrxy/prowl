@@ -1,9 +1,61 @@
 import { NextResponse } from "next/server";
 
+async function fetchAllTokens(walletAddress: string, apiKey: string) {
+  let allTokens: unknown[] = [];
+  let nextObject: string | null = null;
+  let hasNextPage = true;
+
+  while (hasNextPage) {
+    const cieloUrl = new URL(
+      `https://feed-api.cielo.finance/api/v1/${encodeURIComponent(
+        walletAddress
+      )}/pnl/tokens`
+    );
+
+    if (nextObject) {
+      cieloUrl.searchParams.set("next_object", nextObject);
+    }
+
+    const response = await fetch(cieloUrl, {
+      headers: {
+        "X-API-KEY": apiKey
+      }
+    });
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data?.error ?? "Failed to load wallet token PnL.");
+    }
+
+    if (Array.isArray(data?.data?.items)) {
+      allTokens = [...allTokens, ...data.data.items];
+    } else if (Array.isArray(data?.data)) {
+      allTokens = [...allTokens, ...data.data];
+    } else if (Array.isArray(data?.tokens)) {
+      allTokens = [...allTokens, ...data.tokens];
+    } else if (Array.isArray(data)) {
+      allTokens = [...allTokens, ...data];
+    }
+
+    hasNextPage =
+      data?.data?.paging?.has_next_page === true ||
+      data?.paging?.has_next_page === true;
+    nextObject =
+      data?.data?.paging?.next_object || data?.paging?.next_object || null;
+
+    if (allTokens.length >= 1000) {
+      break;
+    }
+  }
+
+  console.log(`Fetched ${allTokens.length} total tokens across all pages`);
+
+  return allTokens;
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const address = searchParams.get("address");
-  const timeframe = searchParams.get("timeframe");
   const cieloApiKey = process.env.CIELO_API_KEY;
 
   if (!address) {
@@ -20,37 +72,19 @@ export async function GET(request: Request) {
     );
   }
 
-  const cieloUrl = new URL(
-    `https://feed-api.cielo.finance/api/v1/${encodeURIComponent(
-      address
-    )}/pnl/tokens`
-  );
+  try {
+    const allTokens = await fetchAllTokens(address, cieloApiKey);
 
-  if (timeframe) {
-    cieloUrl.searchParams.set("timeframe", timeframe);
+    return NextResponse.json(allTokens);
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to load wallet token PnL."
+      },
+      { status: 500 }
+    );
   }
-
-  const response = await fetch(cieloUrl, {
-    headers: {
-      "X-API-KEY": cieloApiKey
-    }
-  });
-  const tokenPnl = await response.json();
-  const tokenItems = Array.isArray(tokenPnl)
-    ? tokenPnl
-    : Array.isArray(tokenPnl?.data)
-      ? tokenPnl.data
-      : Array.isArray(tokenPnl?.tokens)
-        ? tokenPnl.tokens
-        : Array.isArray(tokenPnl?.data?.items)
-          ? tokenPnl.data.items
-          : [];
-
-  console.log("CIELO TOKENS RAW:", tokenItems.slice(0, 3));
-
-  if (!response.ok) {
-    return NextResponse.json(tokenPnl, { status: response.status });
-  }
-
-  return NextResponse.json(tokenPnl);
 }

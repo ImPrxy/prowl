@@ -38,6 +38,7 @@ type PhantomProvider = {
 
 const LOADING_LINES = [
   "Reading your transaction history...",
+  "Analysing your full trade history...",
   "Identifying your patterns...",
   "Almost ready..."
 ];
