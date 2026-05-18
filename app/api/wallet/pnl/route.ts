@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     )}/pnl/total-stats`
   );
 
-  cieloUrl.searchParams.set("timeframe", "max");
+  cieloUrl.searchParams.set("timeframe", "30d");
 
   console.log("Calling Cielo PnL URL:", cieloUrl.toString());
   console.log("Fetching with params:", Object.fromEntries(cieloUrl.searchParams));

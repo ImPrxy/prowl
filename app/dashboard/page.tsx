@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -229,10 +229,7 @@ function isTradeInFilterWindow(trade: CleanTrade, filter: TimeFilter) {
 
 function ResetOnboardingButton({ walletAddress }: { walletAddress?: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const showResetOnboardingButton =
-    process.env.NODE_ENV === "development" ||
-    searchParams.get("reset_onboarding") === "true";
+  const showResetOnboardingButton = process.env.NODE_ENV === "development";
 
   const resetOnboarding = async () => {
     if (!walletAddress) {
@@ -744,9 +741,7 @@ export default function Dashboard() {
           </>
         ) : null}
       </section>
-      <Suspense fallback={null}>
-        <ResetOnboardingButton walletAddress={walletAddress} />
-      </Suspense>
+      <ResetOnboardingButton walletAddress={walletAddress} />
     </main>
   );
 }

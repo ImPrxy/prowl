@@ -11,7 +11,7 @@ async function fetchAllTokens(walletAddress: string, apiKey: string) {
         walletAddress
       )}/pnl/tokens`
     );
-    cieloUrl.searchParams.set("timeframe", "max");
+    cieloUrl.searchParams.set("timeframe", "30d");
 
     if (nextObject) {
       cieloUrl.searchParams.set("next_object", nextObject);

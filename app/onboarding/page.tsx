@@ -37,7 +37,7 @@ type PhantomProvider = {
 };
 
 const LOADING_LINES = [
-  "Reading your transaction history...",
+  "Reading your last 30 days...",
   "Analysing your full trade history...",
   "Identifying your patterns...",
   "Almost ready..."
@@ -277,9 +277,6 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
             ? best
             : bucket
         );
-  const sortedTokens = [...tokenData].sort(
-    (a, b) => getTradeRecency(a) - getTradeRecency(b)
-  );
   const sortedEntryMarketCaps = tokenData
     .map((token) => getNumber(token.avg_buy_market_cap_usd))
     .filter((marketCap): marketCap is number => marketCap !== null && marketCap > 0)
@@ -322,27 +319,28 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
               )} market cap`,
               sub: "You prefer safety over upside. Earlier entries could improve your ROI."
             };
-  let lossFollowedByLargerPositionCount = 0;
-  let lossesWithNextTradeCount = 0;
+  const chronological = [...tokenData].sort(
+    (a, b) => getTradeRecency(a) - getTradeRecency(b)
+  );
+  let revengeCount = 0;
+  let eligibleSequences = 0;
 
-  for (let index = 0; index < sortedTokens.length - 1; index += 1) {
-    const currentToken = sortedTokens[index];
-    const nextToken = sortedTokens[index + 1];
+  for (let index = 0; index < chronological.length - 1; index += 1) {
+    const current = chronological[index];
+    const next = chronological[index + 1];
 
-    if (getPnlUsd(currentToken) < 0) {
-      lossesWithNextTradeCount += 1;
+    if (getPnlUsd(current) < 0) {
+      eligibleSequences += 1;
 
-      if (getTotalBuyUsd(nextToken) > getTotalBuyUsd(currentToken)) {
-        lossFollowedByLargerPositionCount += 1;
+      if (getTotalBuyUsd(next) > getTotalBuyUsd(current) * 1.5) {
+        revengeCount += 1;
       }
     }
   }
 
   const revengeRate =
-    lossesWithNextTradeCount === 0
-      ? 0
-      : (lossFollowedByLargerPositionCount / lossesWithNextTradeCount) * 100;
-  const hasRevengeTrading = revengeRate > 30;
+    eligibleSequences > 0 ? ((revengeCount / eligibleSequences) * 100).toFixed(1) : "0";
+  const hasRevengeTradingTendency = Number.parseFloat(revengeRate) > 25;
 
   return [
     {
@@ -350,9 +348,7 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
       main: `You win ${winsPerTen} in every 10 trades`,
       sub: `Across ${tokenData.length.toLocaleString(
         "en"
-      )} tokens — per token basis${
-        tokenData.length >= 1000 ? " (showing your most recent 1,000 trades)" : ""
-      }${
+      )} tokens in the last 30 days${
         tokenData.length < 20
           ? " — early data, patterns will sharpen over time"
           : ""
@@ -405,21 +401,13 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
               : "Good. Patience is an edge."
         }
       : null,
-    hasEnoughData(15)
+    hasEnoughData(15) && eligibleSequences >= 5
       ? {
           label: "REVENGE TRADING",
-          main:
-            losingPnlValues.length === 0
-              ? "No losses to analyse yet"
-              : hasRevengeTrading
-                ? "You size up after losses more than 30% of the time"
-                : "No significant revenge trading detected",
-          sub:
-            losingPnlValues.length === 0
-              ? "Your owl needs losing trades before it can spot revenge sizing."
-              : hasRevengeTrading
-                ? "Emotional sizing is your biggest leak"
-                : "Your position sizing stays disciplined after losses"
+          main: hasRevengeTradingTendency
+            ? `You sized up significantly after losses ${revengeRate}% of the time`
+            : "Your position sizing stays controlled after losses",
+          sub: `${revengeCount} times out of ${eligibleSequences} losses, your next trade was 50%+ larger`
         }
       : null,
     {
