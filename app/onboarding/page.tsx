@@ -282,9 +282,9 @@ function buildPaperHandsInsight(data: PaperHandsData): Insight | null {
     return {
       label: "PAPER HANDS",
       main: `You left an estimated ${formatDollars(missed)} on the table this month`,
-      sub: `Your biggest early exit was ${data.topJeet.symbol} — you sold at ${formatMC(
+      sub: `Biggest miss: ${data.topJeet.symbol} · ${formatMC(
         data.topJeet.sellMarketCap
-      )} market cap, it ran to ${formatMC(data.topJeet.peakMarketCap)} after you left${partialNote}`
+      )} → ${formatMC(data.topJeet.peakMarketCap)}${partialNote}`
     };
   }
 
@@ -348,6 +348,37 @@ function getInsightTitle(label: string) {
   return titles[label] ?? label;
 }
 
+function getInsightIconClass(label: string) {
+  const icons: Record<string, string> = {
+    "HOW YOU HOLD": "ti-clock",
+    "PANIC SELLING": "ti-run",
+    "PAPER HANDS": "ti-hand-stop",
+    "REVENGE TRADING": "ti-flame",
+    "WHERE YOU ENTER": "ti-crosshair",
+    "WHERE YOU PERFORM": "ti-chart-bar",
+    "YOUR EXTREMES": "ti-arrows-diff",
+    "YOUR WIN RATE": "ti-trophy"
+  };
+
+  return icons[label] ?? "ti-circle";
+}
+
+function getInsightAccentClass(label: string) {
+  if (
+    label === "PAPER HANDS" ||
+    label === "PANIC SELLING" ||
+    label === "REVENGE TRADING"
+  ) {
+    return "warning";
+  }
+
+  if (label === "YOUR EXTREMES") {
+    return "positive";
+  }
+
+  return "neutral";
+}
+
 function renderInsightMain(insight: Insight): ReactNode {
   if (insight.label === "PAPER HANDS") {
     return highlightFirstMatch(insight.main, /\$[\d,.]+[kKmM]?/, {
@@ -356,11 +387,27 @@ function renderInsightMain(insight: Insight): ReactNode {
   }
 
   if (insight.label === "YOUR WIN RATE") {
-    return highlightFirstMatch(insight.main, /(?<=You win )\d+(?= in every 10 trades)/, {
-      color: "#131314",
-      fontSize: "1.2em",
-      fontWeight: 500
-    });
+    const winCount = insight.main.match(/(?<=You win )\d+(?= in every 10 trades)/)?.[0];
+
+    if (!winCount) {
+      return insight.main;
+    }
+
+    return (
+      <>
+        <span
+          style={{
+            color: "#131314",
+            fontFamily: "Georgia, serif",
+            fontSize: 28,
+            fontWeight: 400
+          }}
+        >
+          {winCount}
+        </span>
+        /10 trades profitable
+      </>
+    );
   }
 
   if (insight.label === "PANIC SELLING") {
@@ -1231,6 +1278,7 @@ export default function OnboardingPage() {
               <div
                 className={[
                   "onboardingGridCell",
+                  getInsightAccentClass(insight.label),
                   landedIndices.includes(i) ? "landed" : "",
                   pulseSet.has(i) ? "pulsing" : ""
                 ]
@@ -1241,9 +1289,15 @@ export default function OnboardingPage() {
                   gridCellRefs.current[i] = el;
                 }}
               >
-                <p className="onboardingCardLabel">
-                  {getInsightTitle(insight.label)}
-                </p>
+                <div className="onboardingCardTitleRow">
+                  <p className="onboardingCardLabel">
+                    {getInsightTitle(insight.label)}
+                  </p>
+                  <i
+                    aria-hidden="true"
+                    className={`ti ${getInsightIconClass(insight.label)} onboardingCardIcon`}
+                  />
+                </div>
                 <p className="onboardingCardMain">{renderInsightMain(insight)}</p>
                 <p className="onboardingCardSub">{insight.sub}</p>
               </div>
@@ -1290,10 +1344,23 @@ export default function OnboardingPage() {
 
       {/* Flying card — position: fixed, center stage during reveal */}
       {activeInsight !== null ? (
-        <div className="onboardingFlyingCard" style={flyingStyle}>
-          <p className="onboardingCardLabel">
-            {getInsightTitle(activeInsight.label)}
-          </p>
+        <div
+          className={`onboardingFlyingCard ${getInsightAccentClass(
+            activeInsight.label
+          )}`}
+          style={flyingStyle}
+        >
+          <div className="onboardingCardTitleRow">
+            <p className="onboardingCardLabel">
+              {getInsightTitle(activeInsight.label)}
+            </p>
+            <i
+              aria-hidden="true"
+              className={`ti ${getInsightIconClass(
+                activeInsight.label
+              )} onboardingCardIcon`}
+            />
+          </div>
           <p className="onboardingCardMain">{renderInsightMain(activeInsight)}</p>
           <p className="onboardingCardSub">{activeInsight.sub}</p>
         </div>

@@ -467,6 +467,7 @@ input {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   grid-template-rows: repeat(2, auto);
+  align-items: stretch;
   gap: 12px;
   padding: 24px;
   width: 100%;
@@ -487,15 +488,33 @@ input {
 .onboardingGridCell {
   position: relative;
   z-index: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   width: 100%;
-  min-height: 160px;
+  min-height: 200px;
   border: 0.5px solid rgba(19, 19, 20, 0.1);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.7);
-  padding: 20px;
+  padding: 28px;
   text-align: left;
   opacity: 0;
   transition: opacity 400ms ease;
+}
+
+.onboardingGridCell.neutral,
+.onboardingFlyingCard.neutral {
+  border-top: 2px solid rgba(19, 19, 20, 0.08);
+}
+
+.onboardingGridCell.warning,
+.onboardingFlyingCard.warning {
+  border-top: 2px solid rgba(239, 68, 68, 0.2);
+}
+
+.onboardingGridCell.positive,
+.onboardingFlyingCard.positive {
+  border-top: 2px solid rgba(34, 197, 94, 0.2);
 }
 
 .onboardingGridCell.landed {
@@ -506,9 +525,16 @@ input {
   animation: gridCellPulse 300ms ease;
 }
 
+.onboardingCardTitleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 /* Card text — shared between grid cells and the flying card */
 .onboardingCardLabel {
-  margin: 0 0 12px;
+  margin: 0;
   color: #131314;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 28px;
@@ -517,17 +543,27 @@ input {
   line-height: 1.1;
 }
 
+.onboardingCardIcon {
+  flex-shrink: 0;
+  margin-top: 4px;
+  margin-left: 8px;
+  color: rgba(19, 19, 20, 0.2);
+  font-size: 20px;
+}
+
 .onboardingCardMain {
-  margin: 0 0 8px;
+  border-top: 0.5px solid rgba(19, 19, 20, 0.06);
+  margin: 4px 0 0;
+  padding-top: 10px;
   color: rgba(19, 19, 20, 0.55);
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.5;
 }
 
 .onboardingCardSub {
   margin: 0;
   color: rgba(19, 19, 20, 0.35);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -536,13 +572,16 @@ input {
   position: fixed;
   top: 50%;
   left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   width: 340px;
-  min-height: 160px;
+  min-height: 200px;
   border: 0.5px solid rgba(19, 19, 20, 0.15);
   border-radius: 16px;
   background: #ffffff;
   box-shadow: 0 8px 40px rgba(19, 19, 20, 0.08);
-  padding: 20px;
+  padding: 28px;
   pointer-events: none;
   z-index: 100;
   transform-origin: center center;
