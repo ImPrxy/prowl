@@ -526,29 +526,17 @@ input {
 }
 
 .onboardingCardTitleRow {
+  all: unset;
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  width: 100%;
 }
 
 /* Card text — shared between grid cells and the flying card */
 .onboardingCardLabel {
-  margin: 0;
-  color: #131314;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 28px;
-  font-weight: 400;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-}
-
-.onboardingCardIcon {
-  flex-shrink: 0;
-  margin-top: 4px;
-  margin-left: 8px;
-  color: rgba(19, 19, 20, 0.2);
-  font-size: 20px;
+  all: unset;
 }
 
 .onboardingCardMain {

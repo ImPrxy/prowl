@@ -15,6 +15,10 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link
+          href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css"
+          rel="stylesheet"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html:
