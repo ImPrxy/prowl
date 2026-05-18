@@ -689,7 +689,7 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
                 )}% of losses`,
           sub:
             panicSellRate > 20
-              ? "Exiting too fast costs you recoverable positions (based on single-entry trades)"
+              ? "(based on single-entry trades only)"
               : "Good. Patience is an edge. (based on single-entry trades)"
         }
       : null,
