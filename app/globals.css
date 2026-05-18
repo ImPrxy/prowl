@@ -492,7 +492,7 @@ input {
   flex-direction: column;
   gap: 8px;
   width: 100%;
-  min-height: 200px;
+  min-height: 220px;
   border: 0.5px solid rgba(19, 19, 20, 0.1);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.7);
@@ -552,9 +552,7 @@ input {
 }
 
 .onboardingCardMain {
-  border-top: 0.5px solid rgba(19, 19, 20, 0.06);
-  margin: 4px 0 0;
-  padding-top: 10px;
+  margin: 0;
   color: rgba(19, 19, 20, 0.55);
   font-size: 15px;
   line-height: 1.5;
@@ -576,7 +574,7 @@ input {
   flex-direction: column;
   gap: 8px;
   width: 340px;
-  min-height: 200px;
+  min-height: 220px;
   border: 0.5px solid rgba(19, 19, 20, 0.15);
   border-radius: 16px;
   background: #ffffff;

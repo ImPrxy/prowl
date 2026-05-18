@@ -1289,15 +1289,43 @@ export default function OnboardingPage() {
                   gridCellRefs.current[i] = el;
                 }}
               >
-                <div className="onboardingCardTitleRow">
-                  <p className="onboardingCardLabel">
+                <div
+                  style={{
+                    alignItems: "flex-start",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    marginBottom: "12px"
+                  }}
+                >
+                  <span
+                    style={{
+                      color: "#131314",
+                      fontFamily: "Georgia, serif",
+                      fontSize: "28px",
+                      lineHeight: 1.1
+                    }}
+                  >
                     {getInsightTitle(insight.label)}
-                  </p>
+                  </span>
                   <i
                     aria-hidden="true"
                     className={`ti ${getInsightIconClass(insight.label)} onboardingCardIcon`}
+                    style={{
+                      color: "rgba(19,19,20,0.2)",
+                      flexShrink: 0,
+                      fontSize: "20px",
+                      marginLeft: "8px",
+                      marginTop: "6px"
+                    }}
                   />
                 </div>
+                <div
+                  style={{
+                    borderTop: "0.5px solid rgba(19,19,20,0.08)",
+                    marginBottom: "8px",
+                    paddingTop: "10px"
+                  }}
+                />
                 <p className="onboardingCardMain">{renderInsightMain(insight)}</p>
                 <p className="onboardingCardSub">{insight.sub}</p>
               </div>
@@ -1350,17 +1378,45 @@ export default function OnboardingPage() {
           )}`}
           style={flyingStyle}
         >
-          <div className="onboardingCardTitleRow">
-            <p className="onboardingCardLabel">
+          <div
+            style={{
+              alignItems: "flex-start",
+              display: "flex",
+              justifyContent: "space-between",
+              marginBottom: "12px"
+            }}
+          >
+            <span
+              style={{
+                color: "#131314",
+                fontFamily: "Georgia, serif",
+                fontSize: "28px",
+                lineHeight: 1.1
+              }}
+            >
               {getInsightTitle(activeInsight.label)}
-            </p>
+            </span>
             <i
               aria-hidden="true"
               className={`ti ${getInsightIconClass(
                 activeInsight.label
               )} onboardingCardIcon`}
+              style={{
+                color: "rgba(19,19,20,0.2)",
+                flexShrink: 0,
+                fontSize: "20px",
+                marginLeft: "8px",
+                marginTop: "6px"
+              }}
             />
           </div>
+          <div
+            style={{
+              borderTop: "0.5px solid rgba(19,19,20,0.08)",
+              marginBottom: "8px",
+              paddingTop: "10px"
+            }}
+          />
           <p className="onboardingCardMain">{renderInsightMain(activeInsight)}</p>
           <p className="onboardingCardSub">{activeInsight.sub}</p>
         </div>
