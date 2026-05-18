@@ -1301,7 +1301,7 @@ export default function OnboardingPage() {
                     style={{
                       color: "#131314",
                       fontFamily: "Georgia, serif",
-                      fontSize: "28px",
+                      fontSize: "32px",
                       lineHeight: 1.1
                     }}
                   >
@@ -1390,7 +1390,7 @@ export default function OnboardingPage() {
               style={{
                 color: "#131314",
                 fontFamily: "Georgia, serif",
-                fontSize: "28px",
+                fontSize: "32px",
                 lineHeight: 1.1
               }}
             >

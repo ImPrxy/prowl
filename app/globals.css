@@ -465,8 +465,8 @@ input {
 /* 2-column insight grid */
 .onboardingGrid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(2, 280px);
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(4, 220px);
   align-items: stretch;
   gap: 12px;
   padding: 24px;
@@ -544,7 +544,7 @@ input {
 .onboardingCardMain {
   margin: 0;
   color: rgba(19, 19, 20, 0.55);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
 }
 
