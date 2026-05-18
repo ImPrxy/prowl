@@ -2,6 +2,7 @@
 
 import { Check, Pencil } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getMultipleTokenPrices } from "../../lib/jupiter";
 import { ProwlNavbar } from "../prowl-navbar";
 import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
@@ -14,6 +15,7 @@ type TradeEntry = {
   side: "BUY" | "SELL";
   timestamp: Date;
   tokenAmount?: number | null;
+  tokenMint?: string | null;
 };
 
 type ClosedPosition = {
@@ -34,6 +36,7 @@ type TokenPositionSummary = {
   remainingSolSpent: number;
   token: string;
   tokenAmountHeld: number | null;
+  tokenMint: string | null;
   totalBuySol: number;
   totalSellSol: number;
 };
@@ -44,6 +47,7 @@ type LiveTradeRow = {
   sol_amount: number | string | null;
   timestamp: string;
   token_amount?: number | string | null;
+  token_mint?: string | null;
   token_symbol?: string | null;
   trade_type?: string | null;
   wallet_address: string;
@@ -55,10 +59,11 @@ type CurrentPosition = {
   solSpent: number;
   token: string;
   tokenAmount: number | null;
+  tokenMint: string | null;
 };
 
 type TokenPrice = {
-  priceNativeSol: number | null;
+  priceUsd: number | null;
   unavailable: boolean;
 };
 
@@ -104,6 +109,7 @@ type HistoricalAnalysisTrade = {
 
 const POSITION_CLOSE_RATIO = 0.95;
 const MAX_REALISTIC_PNL_PERCENT = 10_000;
+const WSOL_MINT_ADDRESS = "So11111111111111111111111111111111111111112";
 const MIN_GLOBAL_HISTORICAL_CLOSED_POSITIONS = 10;
 const MIN_OVERSIZED_ENTRY_HISTORY = 10;
 const MIN_OVERSIZED_WIN_RATE_HISTORY = 15;
@@ -166,7 +172,8 @@ function parseLiveTrade(row: LiveTradeRow): TradeEntry {
     pnlSol: side === "SELL" ? amountSol : -amountSol,
     side,
     timestamp: new Date(row.timestamp),
-    tokenAmount: getTradeTokenAmount(row)
+    tokenAmount: getTradeTokenAmount(row),
+    tokenMint: row.token_mint ?? null
   };
 }
 
@@ -185,6 +192,7 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
     sellTokenAmount: number;
     token: string;
     tokenAmountIsKnown: boolean;
+    tokenMint: string | null;
     totalBuySol: number;
     totalSellSol: number;
   };
@@ -211,6 +219,7 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
       remainingSolSpent: Math.max(0, position.totalBuySol - position.totalSellSol),
       token: position.token,
       tokenAmountHeld,
+      tokenMint: position.tokenMint,
       totalBuySol: position.totalBuySol,
       totalSellSol: position.totalSellSol
     };
@@ -240,10 +249,12 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
           sellTokenAmount: 0,
           token: trade.token,
           tokenAmountIsKnown: true,
+          tokenMint: trade.tokenMint ?? null,
           totalBuySol: 0,
           totalSellSol: 0
         };
 
+      position.tokenMint ??= trade.tokenMint ?? null;
       position.totalBuySol += trade.amountSol;
       if (typeof trade.tokenAmount === "number") {
         position.buyTokenAmount += trade.tokenAmount;
@@ -260,6 +271,7 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
       }
 
       position.totalSellSol += trade.amountSol;
+      position.tokenMint ??= trade.tokenMint ?? null;
       position.lastSellAt = trade.timestamp;
       if (typeof trade.tokenAmount === "number") {
         position.sellTokenAmount += trade.tokenAmount;
@@ -286,13 +298,19 @@ function buildOpenPositions(
   prices: Record<string, TokenPrice>,
   now: Date
 ): CurrentPosition[] {
+  const solPriceUsd = prices[WSOL_MINT_ADDRESS]?.priceUsd ?? null;
+
   return summaries
     .filter((summary) => !summary.closed)
     .map((summary) => {
       const tokenAmount = summary.tokenAmountHeld;
-      const currentPriceSol = prices[summary.token]?.priceNativeSol ?? null;
+      const currentPriceUsd = summary.tokenMint
+        ? prices[summary.tokenMint]?.priceUsd ?? null
+        : null;
       const currentTokenValueSol =
-        tokenAmount && currentPriceSol ? tokenAmount * currentPriceSol : null;
+        tokenAmount && currentPriceUsd && solPriceUsd
+          ? (tokenAmount * currentPriceUsd) / solPriceUsd
+          : null;
       const rawPnlPercent =
         currentTokenValueSol !== null && summary.remainingSolSpent > 0
           ? ((currentTokenValueSol - summary.remainingSolSpent) /
@@ -313,7 +331,8 @@ function buildOpenPositions(
         pnlPercent,
         solSpent: summary.remainingSolSpent,
         token: summary.token,
-        tokenAmount
+        tokenAmount,
+        tokenMint: summary.tokenMint
       };
     });
 }
@@ -420,9 +439,12 @@ export default function TrenchPage() {
     [now, positionSummaries, tokenPrices]
   );
   const openPositionTokens = useMemo(() => {
-    return positionSummaries
+    const mintAddresses = positionSummaries
       .filter((summary) => !summary.closed)
-      .map((summary) => summary.token);
+      .map((summary) => summary.tokenMint)
+      .filter((mint): mint is string => Boolean(mint));
+
+    return [...new Set(mintAddresses)];
   }, [positionSummaries]);
   const openPositionTokenKey = openPositionTokens.join("|");
 
@@ -767,9 +789,11 @@ export default function TrenchPage() {
   }, [sessionStartedAt, watchedWalletAddress]);
 
   useEffect(() => {
-    const tokens = openPositionTokenKey ? openPositionTokenKey.split("|") : [];
+    const mintAddresses = openPositionTokenKey
+      ? openPositionTokenKey.split("|")
+      : [];
 
-    if (tokens.length === 0) {
+    if (mintAddresses.length === 0) {
       setTokenPrices({});
       return;
     }
@@ -777,46 +801,16 @@ export default function TrenchPage() {
     let isCancelled = false;
 
     const fetchTokenPrices = async () => {
-      const priceEntries = await Promise.all(
-        tokens.map(async (token) => {
-          try {
-            const response = await fetch(
-              `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(
-                token
-              )}`
-            );
-
-            if (!response.ok) {
-              throw new Error(`DexScreener returned ${response.status}`);
-            }
-
-            const result = await response.json();
-            const pair = (result?.pairs ?? []).find(
-              (dexPair: {
-                chainId?: string;
-                priceNative?: string;
-                priceUsd?: string;
-              }) =>
-                dexPair.chainId?.toLowerCase() === "solana" &&
-                dexPair.priceNative
-            );
-            const priceNativeSol = Number(pair?.priceNative);
-
-            return [
-              token,
-              {
-                priceNativeSol: Number.isFinite(priceNativeSol)
-                  ? priceNativeSol
-                  : null,
-                unavailable: !Number.isFinite(priceNativeSol)
-              }
-            ] as const;
-          } catch (error) {
-            console.error("DEXSCREENER PRICE ERROR:", token, error);
-            return [token, { priceNativeSol: null, unavailable: true }] as const;
-          }
-        })
-      );
+      const prices = await getMultipleTokenPrices([
+        ...new Set([...mintAddresses, WSOL_MINT_ADDRESS])
+      ]);
+      const priceEntries = Object.entries(prices).map(([mintAddress, price]) => [
+        mintAddress,
+        {
+          priceUsd: price,
+          unavailable: price === null
+        }
+      ]);
 
       if (!isCancelled) {
         setTokenPrices(Object.fromEntries(priceEntries));
@@ -824,7 +818,7 @@ export default function TrenchPage() {
     };
 
     fetchTokenPrices();
-    const intervalId = window.setInterval(fetchTokenPrices, 15_000);
+    const intervalId = window.setInterval(fetchTokenPrices, 30_000);
 
     return () => {
       isCancelled = true;
@@ -1001,9 +995,7 @@ export default function TrenchPage() {
                   <div className="currentPositionHeader">
                     <p className="tradeToken">{position.token}</p>
                     {position.pnlPercent === null ? (
-                      <span className="positionPnl unavailable">
-                        price unavailable
-                      </span>
+                      <span className="positionPnl unavailable">—</span>
                     ) : (
                       <span
                         className={

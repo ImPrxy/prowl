@@ -60,6 +60,7 @@ type StreamTrade = {
   sol_amount: number;
   timestamp: string;
   token_amount: number | null;
+  token_mint: string | null;
   token_symbol: string | null;
   trade_type: "BUY" | "SELL";
   wallet_address: string;
@@ -220,6 +221,7 @@ async function parseStreamTrade(
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
       .toISOString(),
     token_amount: getTokenAmount(transaction, walletAddress),
+    token_mint: mint,
     token_symbol: recognizableTokenSymbol,
     trade_type: getTradeType(transaction, walletAddress),
     wallet_address: walletAddress
