@@ -4,10 +4,10 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const GECKO_BASE = "https://api.geckoterminal.com/api/v2/networks/solana";
-const BETWEEN_TOKEN_DELAY_MS = 600;
-const BETWEEN_POOL_AND_OHLCV_DELAY_MS = 300;
-const RETRY_DELAY_MS = 2_000;
-const MAX_TRADES_TO_ANALYSE = 30;
+const BETWEEN_TOKEN_DELAY_MS = 2_000;
+const BETWEEN_POOL_AND_OHLCV_DELAY_MS = 1_000;
+const RETRY_DELAY_MS = 5_000;
+const MAX_TRADES_TO_ANALYSE = 15;
 
 type PaperHandsTradeInput = {
   token_address?: unknown;
@@ -128,6 +128,12 @@ function getPeakPrice(candles: unknown) {
 export async function POST(request: Request) {
   let parsedBody: { trades?: PaperHandsTradeInput[] };
 
+  console.log("CoinGecko API key present:", !!process.env.COINGECKO_API_KEY);
+  console.log(
+    "API key first 8 chars:",
+    process.env.COINGECKO_API_KEY?.slice(0, 8)
+  );
+
   try {
     parsedBody = await request.json();
   } catch {
@@ -171,6 +177,7 @@ export async function POST(request: Request) {
         `${GECKO_BASE}/tokens/${encodeURIComponent(trade.tokenAddress)}/pools?page=1`,
         { headers, cache: "no-store" }
       );
+      console.log(`Token ${trade.tokenSymbol}: pool call ${poolResponse.status}`);
 
       if (poolResponse.status === 429) {
         console.warn(
@@ -199,6 +206,9 @@ export async function POST(request: Request) {
       const ohlcvResponse = await fetchWithRetry(
         `${GECKO_BASE}/pools/${encodeURIComponent(poolAddress)}/ohlcv/hour?after_timestamp=${trade.lastTrade}&limit=1000`,
         { headers, cache: "no-store" }
+      );
+      console.log(
+        `Token ${trade.tokenSymbol}: pool call ${poolResponse.status}, ohlcv call ${ohlcvResponse.status}`
       );
 
       if (ohlcvResponse.status === 429) {
