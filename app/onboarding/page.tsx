@@ -1216,11 +1216,10 @@ export default function OnboardingPage() {
             <p className="onboardingMessage">{selectionMessage}</p>
           ) : null}
 
+          <h1 className="onboardingStatsTitle">Some of your stats this month</h1>
+
           {insights.length > 0 ? (
             <>
-              <h1 className="onboardingStatsTitle">
-                Some of your stats this month
-              </h1>
               <div className="onboardingStatsGrid">
                 {insights.slice(0, 6).map((insight) => (
                   <article className="onboardingStatCard" key={insight.label}>
@@ -1316,7 +1315,7 @@ export default function OnboardingPage() {
                   <img
                     alt={style.title}
                     className="traderImage"
-                    src={`/trader-styles/${style.id}.png`}
+                    src={`/coins/${style.title}.png`}
                   />
                   <h3 className="traderTitle">{style.title}</h3>
                   <p className="traderDesc">{style.description}</p>
