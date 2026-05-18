@@ -66,7 +66,7 @@ const INSIGHT_REVEAL_DELAY_MS = 2_000;
 const TRADER_STYLE_REVEAL_DELAY_MS = 2_000;
 const MIN_BUCKET_SAMPLE_SIZE = 5;
 const COINGECKO_ONCHAIN_BASE =
-  "https://pro-api.coingecko.com/api/v2/onchain/networks/solana";
+  "https://pro-api.coingecko.com/api/v3/onchain/networks/solana";
 const PAPER_HANDS_BETWEEN_TOKEN_DELAY_MS = 2_000;
 const PAPER_HANDS_BETWEEN_POOL_AND_OHLCV_DELAY_MS = 1_000;
 const PAPER_HANDS_RETRY_DELAY_MS = 5_000;
@@ -681,6 +681,10 @@ export default function OnboardingPage() {
           }
 
           const poolData = await poolResponse.json();
+          console.log(
+            "CoinGecko pool response sample:",
+            JSON.stringify(poolData?.data?.[0], null, 2)
+          );
           const poolAddress =
             typeof poolData?.data?.[0]?.attributes?.address === "string"
               ? poolData.data[0].attributes.address
