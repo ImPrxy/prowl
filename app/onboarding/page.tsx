@@ -19,6 +19,10 @@ type TokenStats = {
   first_trade?: unknown;
   holding_time_seconds?: unknown;
   token_symbol?: unknown;
+  token_address?: unknown;
+  average_sell_price?: unknown;
+  total_sell_amount?: unknown;
+  last_trade?: unknown;
   total_buy_usd?: unknown;
   total_pnl_usd?: unknown;
   num_swaps?: unknown;
@@ -30,6 +34,19 @@ type Insight = {
   sub: string;
 };
 
+type PaperHandsData = {
+  totalMissedGains: number;
+  tradesAnalysed: number;
+  totalTradesRequested: number;
+  topJeet: {
+    symbol: string;
+    missedGains: number;
+    sellPrice: number;
+    peakPrice: number;
+  } | null;
+  rateLimited: boolean;
+};
+
 type TraderStyle = "degen" | "conviction" | "hybrid";
 
 type PhantomProvider = {
@@ -39,6 +56,7 @@ type PhantomProvider = {
 const LOADING_LINES = [
   "Reading your last 30 days...",
   "Analysing your full trade history...",
+  "Tracking where your winners went after you sold...",
   "Identifying your patterns...",
   "Almost ready..."
 ];
@@ -169,6 +187,64 @@ function formatMarketCap(value: number) {
   }
 
   return `$${Math.round(value).toLocaleString("en")}`;
+}
+
+function formatDollars(value: number) {
+  const absolute = Math.abs(value);
+
+  if (absolute >= 1_000_000) {
+    return `$${(value / 1_000_000).toFixed(1)}M`;
+  }
+
+  if (absolute >= 10_000) {
+    return `$${(value / 1_000).toFixed(1)}k`;
+  }
+
+  return `$${Math.round(value).toLocaleString("en")}`;
+}
+
+function formatTokenPrice(value: number) {
+  if (value < 0.01) {
+    return `$${value.toFixed(6)}`;
+  }
+
+  if (value < 1) {
+    return `$${value.toFixed(4)}`;
+  }
+
+  return `$${value.toLocaleString("en", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2
+  })}`;
+}
+
+function buildPaperHandsInsight(data: PaperHandsData): Insight | null {
+  const missed = data.totalMissedGains;
+
+  if (!Number.isFinite(missed) || missed <= 0) {
+    return null;
+  }
+
+  const partialNote =
+    data.rateLimited && data.tradesAnalysed < data.totalTradesRequested
+      ? ` · Based on ${data.tradesAnalysed} of your ${data.totalTradesRequested} winning trades`
+      : "";
+
+  if (missed >= 100 && data.topJeet) {
+    return {
+      label: "PAPER HANDS",
+      main: `You left an estimated ${formatDollars(missed)} on the table this month`,
+      sub: `Your biggest early exit was ${data.topJeet.symbol} — sold at ${formatTokenPrice(
+        data.topJeet.sellPrice
+      )} per token, it peaked at ${formatTokenPrice(data.topJeet.peakPrice)} after you left${partialNote}`
+    };
+  }
+
+  return {
+    label: "PAPER HANDS",
+    main: "You captured most of the upside on your winners this month",
+    sub: `Estimated ${formatDollars(missed)} left on the table — relatively disciplined exits${partialNote}`
+  };
 }
 
 function getWalletAddress(publicKey?: { toBase58: () => string } | null) {
@@ -481,6 +557,93 @@ export default function OnboardingPage() {
 
     const controller = new AbortController();
 
+    const runPaperHandsAnalysis = async (
+      tokenData: TokenStats[],
+      signal: AbortSignal
+    ) => {
+      try {
+        const winningTrades = tokenData
+          .filter((token) => {
+            const pnl = getNumber(token.total_pnl_usd);
+            return pnl !== null && pnl > 0;
+          })
+          .sort(
+            (a, b) =>
+              (getNumber(b.total_pnl_usd) ?? 0) -
+              (getNumber(a.total_pnl_usd) ?? 0)
+          )
+          .slice(0, 50)
+          .map((token) => ({
+            token_address:
+              typeof token.token_address === "string"
+                ? token.token_address
+                : "",
+            token_symbol:
+              typeof token.token_symbol === "string"
+                ? token.token_symbol
+                : "",
+            average_sell_price: getNumber(token.average_sell_price) ?? 0,
+            total_sell_amount: getNumber(token.total_sell_amount) ?? 0,
+            last_trade: getNumber(token.last_trade) ?? 0,
+            total_pnl_usd: getNumber(token.total_pnl_usd) ?? 0
+          }))
+          .filter(
+            (trade) =>
+              trade.token_address &&
+              trade.average_sell_price > 0 &&
+              trade.total_sell_amount > 0 &&
+              trade.last_trade > 0
+          );
+
+        if (winningTrades.length === 0) {
+          return;
+        }
+
+        const response = await fetch("/api/wallet/paper-hands", {
+          body: JSON.stringify({ trades: winningTrades }),
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+          signal
+        });
+
+        if (!response.ok) {
+          return;
+        }
+
+        const paperHandsData = (await response.json()) as PaperHandsData;
+        const insight = buildPaperHandsInsight(paperHandsData);
+
+        if (!insight) {
+          return;
+        }
+
+        setInsights((current) => {
+          if (current.some((entry) => entry.label === "PAPER HANDS")) {
+            return current;
+          }
+
+          const enterIndex = current.findIndex(
+            (entry) => entry.label === "WHERE YOU ENTER"
+          );
+
+          if (enterIndex === -1) {
+            return [...current, insight];
+          }
+
+          const next = [...current];
+          next.splice(enterIndex + 1, 0, insight);
+          return next;
+        });
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+
+        console.error("PAPER HANDS ERROR:", error);
+      }
+    };
+
     const fetchOnboardingData = async () => {
       try {
         setIsLoading(true);
@@ -584,6 +747,8 @@ export default function OnboardingPage() {
 
         setInsights(buildInsights(totalStats, tokenData));
         setVisibleInsightCount(0);
+
+        void runPaperHandsAnalysis(tokenData, controller.signal);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
