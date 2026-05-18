@@ -1217,10 +1217,10 @@ export default function OnboardingPage() {
           ) : null}
 
           {insights.length > 0 ? (
-            <div className="statsGrid">
+            <div className="onboardingStatsGrid">
               {insights.slice(0, 6).map((insight) => (
-                <article className="statCard" key={insight.label}>
-                  <div className="cardHeader">
+                <article className="onboardingStatCard" key={insight.label}>
+                  <div className="onboardingStatCardHeader">
                     <div
                       className="iconContainer"
                       style={{ background: insight.iconBgColor }}
@@ -1231,24 +1231,27 @@ export default function OnboardingPage() {
                         style={{ color: insight.iconColor }}
                       />
                     </div>
-                    <span className="cardTitle">{insight.title}</span>
-                    <i aria-hidden="true" className="ti ti-info-circle cardInfo" />
+                    <span className="onboardingStatCardTitle">{insight.title}</span>
+                    <i
+                      aria-hidden="true"
+                      className="ti ti-info-circle onboardingStatCardInfo"
+                    />
                   </div>
                   <div
-                    className="statNumber"
+                    className="onboardingStatNumber"
                     style={insight.statColor ? { color: insight.statColor } : undefined}
                   >
                     {insight.statNumber}
                   </div>
-                  <div className="statDetail">{insight.detail}</div>
-                  <div className="statSubtext">{insight.sub}</div>
+                  <div className="onboardingStatDetail">{insight.detail}</div>
+                  <div className="onboardingStatSubtext">{insight.sub}</div>
                 </article>
               ))}
 
-              <div className="lastRow">
+              <div className="onboardingStatsLastRow">
                 {insights.slice(6, 8).map((insight) => (
-                  <article className="statCard" key={insight.label}>
-                    <div className="cardHeader">
+                  <article className="onboardingStatCard" key={insight.label}>
+                    <div className="onboardingStatCardHeader">
                       <div
                         className="iconContainer"
                         style={{ background: insight.iconBgColor }}
@@ -1259,19 +1262,22 @@ export default function OnboardingPage() {
                           style={{ color: insight.iconColor }}
                         />
                       </div>
-                      <span className="cardTitle">{insight.title}</span>
-                      <i aria-hidden="true" className="ti ti-info-circle cardInfo" />
+                      <span className="onboardingStatCardTitle">{insight.title}</span>
+                      <i
+                        aria-hidden="true"
+                        className="ti ti-info-circle onboardingStatCardInfo"
+                      />
                     </div>
                     <div
-                      className="statNumber"
+                      className="onboardingStatNumber"
                       style={
                         insight.statColor ? { color: insight.statColor } : undefined
                       }
                     >
                       {insight.statNumber}
                     </div>
-                    <div className="statDetail">{insight.detail}</div>
-                    <div className="statSubtext">{insight.sub}</div>
+                    <div className="onboardingStatDetail">{insight.detail}</div>
+                    <div className="onboardingStatSubtext">{insight.sub}</div>
                   </article>
                 ))}
               </div>

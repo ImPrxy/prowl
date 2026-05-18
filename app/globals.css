@@ -471,27 +471,29 @@ input {
   text-align: center;
 }
 
-.statsGrid {
+.onboardingStatsGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  max-width: 760px;
+  grid-template-columns: repeat(3, 240px);
+  gap: 16px;
+  justify-content: center;
+  max-width: 752px;
   margin: 0 auto;
   padding: 24px;
 }
 
-.lastRow {
+.onboardingStatsLastRow {
   display: flex;
   grid-column: 1 / -1;
   justify-content: center;
-  gap: 12px;
+  gap: 16px;
 }
 
-.lastRow .statCard {
-  width: calc(33.333% - 6px);
+.onboardingStatsLastRow .onboardingStatCard {
+  width: 240px;
 }
 
-.onboardingPage .statCard {
+.onboardingStatCard {
+  width: 240px;
   min-height: 126px;
   background: rgba(255, 255, 255, 0.88);
   border: 0.5px solid rgba(19, 19, 20, 0.07);
@@ -506,7 +508,7 @@ input {
     0 1px 0 rgba(255, 255, 255, 0.8) inset;
 }
 
-.cardHeader {
+.onboardingStatCardHeader {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -527,7 +529,7 @@ input {
   font-size: 18px;
 }
 
-.cardTitle {
+.onboardingStatCardTitle {
   font-size: 11px;
   font-weight: 600;
   color: #131314;
@@ -535,13 +537,13 @@ input {
   letter-spacing: -0.01em;
 }
 
-.cardInfo {
+.onboardingStatCardInfo {
   font-size: 13px;
   color: rgba(19, 19, 20, 0.18);
   cursor: pointer;
 }
 
-.statNumber {
+.onboardingStatNumber {
   font-size: 18px;
   font-weight: 700;
   color: #131314;
@@ -549,13 +551,13 @@ input {
   letter-spacing: -0.03em;
 }
 
-.statDetail {
+.onboardingStatDetail {
   font-size: 9px;
   color: rgba(19, 19, 20, 0.55);
   line-height: 1.35;
 }
 
-.statSubtext {
+.onboardingStatSubtext {
   font-size: 8px;
   color: rgba(19, 19, 20, 0.35);
   line-height: 1.35;
@@ -569,8 +571,8 @@ input {
   color: #ef4444;
 }
 
-.statNumber .positiveStat,
-.statNumber .negativeStat {
+.onboardingStatNumber .positiveStat,
+.onboardingStatNumber .negativeStat {
   display: block;
 }
 
