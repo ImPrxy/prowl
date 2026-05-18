@@ -415,38 +415,23 @@ input {
   font-size: 11px;
 }
 
+/* Onboarding page — dark standalone treatment */
 .onboardingPage {
   position: relative;
-  display: grid;
   min-height: 100svh;
-  place-items: center;
+  background: #0d0d0d;
   overflow: hidden;
-  padding: 2rem;
-  background: #f5f0eb;
-  color: #131314;
 }
 
-.onboardingPage::before,
-.onboardingPage::after {
+.onboardingPage::before {
   pointer-events: none;
   position: absolute;
   inset: -20%;
   z-index: 0;
   content: "";
-}
-
-.onboardingPage::before {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 280 280' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.68' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.58'/%3E%3C/svg%3E");
-  opacity: 0.14;
+  opacity: 0.06;
   animation: landingGrain 7s steps(2, end) infinite;
-}
-
-.onboardingPage::after {
-  background-image:
-    radial-gradient(rgba(19, 19, 20, 0.07) 0.45px, transparent 0.45px);
-  background-size: 4px 4px;
-  opacity: 0.07;
-  animation: landingGrain 4s steps(2, end) infinite reverse;
 }
 
 .onboardingPanel {
@@ -455,76 +440,138 @@ input {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(100%, 560px);
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 48px 24px 80px;
   text-align: center;
+  gap: 32px;
 }
 
 .onboardingOwl {
   width: 80px;
   height: 80px;
   object-fit: contain;
-  margin-bottom: 26px;
+  filter: invert(1);
 }
 
 .onboardingLoadingText,
 .onboardingMessage {
   margin: 0;
-  color: rgba(19, 19, 20, 0.45);
+  color: rgba(255, 255, 255, 0.5);
   font-size: 14px;
   letter-spacing: -0.01em;
   animation: onboardingFadeIn 800ms ease both;
 }
 
-.onboardingInsights {
+/* 2-column insight grid */
+.onboardingGrid {
   display: grid;
-  gap: 34px;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
   width: 100%;
 }
 
-.onboardingInsight {
-  animation: onboardingFadeIn 800ms ease both;
+@media (max-width: 520px) {
+  .onboardingGrid {
+    grid-template-columns: 1fr;
+  }
 }
 
-.onboardingInsightLabel {
+.onboardingGridCell {
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 24px;
+  text-align: left;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.onboardingGridCell.landed {
+  opacity: 0.85;
+}
+
+.onboardingGridCell.pulsing {
+  animation: gridCellPulse 300ms ease;
+}
+
+/* Card text — shared between grid cells and the flying card */
+.onboardingCardLabel {
   margin: 0 0 10px;
-  color: rgba(19, 19, 20, 0.42);
+  color: rgba(255, 255, 255, 0.4);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
-.onboardingInsight h2,
-.traderStyleSection h1 {
-  margin: 0;
-  color: #131314;
+.onboardingCardMain {
+  margin: 0 0 10px;
+  color: #ffffff;
   font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
   font-weight: 400;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
-.onboardingInsight h2 {
-  font-size: 22px;
-  line-height: 1.18;
-}
-
-.onboardingInsight p:last-child,
-.traderStyleSection > p {
-  margin: 10px 0 0;
-  color: rgba(19, 19, 20, 0.45);
-  font-size: 14px;
-  letter-spacing: -0.01em;
+.onboardingCardSub {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
   line-height: 1.5;
 }
 
+/* Flying card — position: fixed, takes center stage during reveal */
+.onboardingFlyingCard {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(480px, calc(100vw - 48px));
+  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 40px;
+  pointer-events: none;
+  z-index: 100;
+  text-align: left;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.onboardingFlyingCard .onboardingCardMain {
+  font-size: 36px;
+  line-height: 1.1;
+  margin-bottom: 16px;
+}
+
+.onboardingFlyingCard .onboardingCardSub {
+  font-size: 15px;
+}
+
+/* Trader style selection */
 .traderStyleSection {
   width: 100%;
   animation: onboardingFadeIn 800ms ease both;
+  text-align: center;
 }
 
 .traderStyleSection h1 {
-  font-size: 28px;
+  margin: 0;
+  color: #ffffff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.04em;
   line-height: 1.1;
+}
+
+.traderStyleSection > p {
+  margin: 12px 0 0;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
 }
 
 .traderStyleGrid {
@@ -538,12 +585,12 @@ input {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 152px;
-  border: 0.5px solid rgba(19, 19, 20, 0.15);
-  border-radius: 12px;
-  padding: 24px;
-  background: transparent;
-  color: #131314;
+  min-height: 140px;
+  border: 0.5px solid rgba(255, 255, 255, 0.15);
+  border-radius: 14px;
+  padding: 28px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
   cursor: pointer;
   text-align: left;
   transition:
@@ -552,42 +599,49 @@ input {
 }
 
 .traderStyleCard:hover {
-  background: rgba(19, 19, 20, 0.03);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .traderStyleCard.selected {
-  border: 1.5px solid #131314;
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .traderStyleCard span {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 400;
   letter-spacing: -0.03em;
+  color: #ffffff;
 }
 
 .traderStyleCard small {
-  color: rgba(19, 19, 20, 0.45);
+  color: rgba(255, 255, 255, 0.5);
   font-size: 13px;
   line-height: 1.45;
 }
 
 .onboardingEnterButton {
-  min-height: 42px;
+  min-height: 48px;
   border: 0;
   border-radius: 100px;
   margin-top: 28px;
-  padding: 12px 24px;
-  background: #131314;
-  color: #f5f0eb;
+  padding: 14px 36px;
+  background: #ffffff;
+  color: #0d0d0d;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
+  transition: opacity 180ms ease;
+}
+
+.onboardingEnterButton:hover {
+  opacity: 0.88;
 }
 
 .onboardingEnterButton:disabled {
   cursor: wait;
-  opacity: 0.72;
+  opacity: 0.5;
 }
 
 .connectView {
@@ -1820,6 +1874,20 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
 
   to {
     opacity: 1;
+  }
+}
+
+@keyframes gridCellPulse {
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.02);
+  }
+
+  100% {
+    transform: scale(1);
   }
 }
 

@@ -2,7 +2,7 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
 
@@ -565,27 +565,38 @@ export default function OnboardingPage() {
     () => profileWalletAddress ?? getWalletAddress(publicKey),
     [profileWalletAddress, publicKey]
   );
+
+  const [isLoading, setIsLoading] = useState(true);
   const [loadingLineIndex, setLoadingLineIndex] = useState(0);
   const [insights, setInsights] = useState<Insight[]>([]);
-  const [revealedCount, setRevealedCount] = useState(0);
-  const [showTraderSelection, setShowTraderSelection] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState("");
+
+  // Card reveal animation state
+  const [activeCardIndex, setActiveCardIndex] = useState<number | null>(null);
+  const [flyingStyle, setFlyingStyle] = useState<CSSProperties>({});
+  const [landedIndices, setLandedIndices] = useState<number[]>([]);
+  const [pulseSet, setPulseSet] = useState<Set<number>>(new Set());
+  const [showTraderSelection, setShowTraderSelection] = useState(false);
+
   const [selectedStyle, setSelectedStyle] = useState<TraderStyle>();
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
 
+  const gridCellRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const isCancelledRef = useRef(false);
+
+  // Cycle loading messages while fetching
   useEffect(() => {
-    if (!isLoading) {
-      return;
-    }
+    if (!isLoading) return;
 
-    const intervalId = window.setInterval(() => {
-      setLoadingLineIndex((index) => (index + 1) % LOADING_LINES.length);
-    }, LOADING_LINE_DURATION_MS);
+    const id = window.setInterval(
+      () => setLoadingLineIndex((i) => (i + 1) % LOADING_LINES.length),
+      LOADING_LINE_DURATION_MS
+    );
 
-    return () => window.clearInterval(intervalId);
+    return () => window.clearInterval(id);
   }, [isLoading]);
 
+  // Data fetch — awaits ALL data (Cielo + paper hands) before setting insights
   useEffect(() => {
     if (!walletAddress) {
       setSelectionMessage(
@@ -601,7 +612,7 @@ export default function OnboardingPage() {
     const runPaperHandsAnalysis = async (
       tokenData: TokenStats[],
       signal: AbortSignal
-    ) => {
+    ): Promise<Insight | null> => {
       try {
         const winningTrades = tokenData
           .filter((token) => {
@@ -640,13 +651,13 @@ export default function OnboardingPage() {
           );
 
         if (winningTrades.length === 0) {
-          return;
+          return null;
         }
 
         const apiKey = process.env.NEXT_PUBLIC_COINGECKO_API_KEY;
 
         if (!apiKey) {
-          return;
+          return null;
         }
 
         let totalMissedGains = 0;
@@ -729,9 +740,7 @@ export default function OnboardingPage() {
             Object.keys(ohlcvData?.data?.attributes || {})
           );
           const candles = ohlcvData?.data?.attributes?.ohlcv_list || [];
-          const peakPrice = getPeakPrice(
-            candles
-          );
+          const peakPrice = getPeakPrice(candles);
           console.log(`${trade.token_symbol} candles count:`, candles.length);
 
           if (candles.length > 0) {
@@ -797,40 +806,19 @@ export default function OnboardingPage() {
           topJeet,
           rateLimited
         };
-        const insight = buildPaperHandsInsight(paperHandsData);
         console.log("Paper hands result:", paperHandsData);
         console.log("Total missed gains:", paperHandsData?.totalMissedGains);
         console.log("Top jeet:", paperHandsData?.topJeet);
-        console.log("Insight built:", buildPaperHandsInsight(paperHandsData));
-
-        if (!insight) {
-          return;
-        }
-
-        setInsights((prev) => {
-          if (prev.some((entry) => entry.label === "PAPER HANDS")) {
-            return prev;
-          }
-
-          const whereEnterIndex = prev.findIndex(
-            (item) => item.label === "WHERE YOU ENTER"
-          );
-
-          if (whereEnterIndex === -1) {
-            return [...prev, insight];
-          }
-
-          const newInsights = [...prev];
-          newInsights.splice(whereEnterIndex + 1, 0, insight);
-          return newInsights;
-        });
-        console.log("setInsights called with paper hands insight");
+        const insight = buildPaperHandsInsight(paperHandsData);
+        console.log("Insight built:", insight);
+        return insight;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
-          return;
+          return null;
         }
 
         console.error("PAPER HANDS ERROR:", error);
+        return null;
       }
     };
 
@@ -878,9 +866,7 @@ export default function OnboardingPage() {
           }))
         );
 
-        const debugWinners = tokenData.filter(
-          (token) => getPnlUsd(token) > 0
-        );
+        const debugWinners = tokenData.filter((token) => getPnlUsd(token) > 0);
         const debugLosers = tokenData.filter((token) => getPnlUsd(token) < 0);
         console.log("Winners count:", debugWinners.length);
         console.log("Losers count:", debugLosers.length);
@@ -914,12 +900,12 @@ export default function OnboardingPage() {
           "Raw API response structure:",
           Object.keys(tokenData[0] || {})
         );
+
         const tokensTradedTotal =
           getNumber(totalStats.tokens_traded) ?? tokenData.length;
 
-        setIsLoading(false);
-
         if (tokensTradedTotal === 0) {
+          setIsLoading(false);
           setSelectionMessage(
             "Looks like this wallet is new to trading. Your owl will start learning as you trade."
           );
@@ -928,6 +914,7 @@ export default function OnboardingPage() {
         }
 
         if (tokenData.length === 0) {
+          setIsLoading(false);
           setSelectionMessage(
             "We couldn't read your full history yet — connect again later for deeper insights."
           );
@@ -935,10 +922,32 @@ export default function OnboardingPage() {
           return;
         }
 
-        setInsights(buildInsights(totalStats, tokenData));
-        setRevealedCount(0);
+        // Await paper hands before starting the card reveal
+        const paperHandsInsight = await runPaperHandsAnalysis(
+          tokenData,
+          controller.signal
+        );
 
-        void runPaperHandsAnalysis(tokenData, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const baseInsights = buildInsights(totalStats, tokenData);
+        let finalInsights = baseInsights;
+
+        if (paperHandsInsight) {
+          const whereEnterIndex = baseInsights.findIndex(
+            (insight) => insight.label === "WHERE YOU ENTER"
+          );
+
+          if (whereEnterIndex !== -1) {
+            finalInsights = [...baseInsights];
+            finalInsights.splice(whereEnterIndex + 1, 0, paperHandsInsight);
+          } else {
+            finalInsights = [...baseInsights, paperHandsInsight];
+          }
+        }
+
+        setInsights(finalInsights);
+        setIsLoading(false);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
@@ -958,43 +967,98 @@ export default function OnboardingPage() {
     return () => controller.abort();
   }, [walletAddress]);
 
+  // Sequential card reveal — runs once when all data is ready
   useEffect(() => {
-    if (isLoading || insights.length === 0) {
-      return;
-    }
+    if (isLoading || insights.length === 0) return;
 
-    if (insights.length > revealedCount) {
-      const timerId = window.setTimeout(
-        () => setRevealedCount((count) => count + 1),
-        revealedCount === 0 ? 0 : 500
-      );
+    isCancelledRef.current = false;
 
-      return () => window.clearTimeout(timerId);
-    }
-  }, [insights.length, isLoading, revealedCount]);
+    const runReveal = async () => {
+      const alreadyLanded: number[] = [];
 
-  useEffect(() => {
-    if (
-      isLoading ||
-      insights.length === 0 ||
-      revealedCount < insights.length ||
-      showTraderSelection
-    ) {
-      return;
-    }
+      for (let i = 0; i < insights.length; i++) {
+        if (isCancelledRef.current) return;
 
-    const timerId = window.setTimeout(
-      () => setShowTraderSelection(true),
-      TRADER_STYLE_REVEAL_DELAY_MS
-    );
+        // Place card at viewport center, start invisible
+        setActiveCardIndex(i);
+        setFlyingStyle({
+          opacity: 0,
+          transform: "translate(-50%, -50%) scale(0.95)",
+          transition: "none"
+        });
 
-    return () => window.clearTimeout(timerId);
-  }, [insights.length, isLoading, revealedCount, showTraderSelection]);
+        // One frame then animate in
+        await delay(16);
+        if (isCancelledRef.current) return;
+
+        setFlyingStyle({
+          opacity: 1,
+          transform: "translate(-50%, -50%) scale(1)",
+          transition: "opacity 400ms ease, transform 400ms ease"
+        });
+
+        // Hold on center stage (enter animation + hold)
+        await delay(400 + 2000);
+        if (isCancelledRef.current) return;
+
+        // Compute delta from viewport center to grid cell center
+        const cell = gridCellRefs.current[i];
+        let dx = 0;
+        let dy = 0;
+
+        if (cell) {
+          const r = cell.getBoundingClientRect();
+          dx = r.left + r.width / 2 - window.innerWidth / 2;
+          dy = r.top + r.height / 2 - window.innerHeight / 2;
+        }
+
+        // Fly to grid position
+        setFlyingStyle({
+          opacity: 0,
+          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.6)`,
+          transition:
+            "opacity 600ms cubic-bezier(0.4, 0, 0.2, 1), transform 600ms cubic-bezier(0.4, 0, 0.2, 1)"
+        });
+
+        await delay(600);
+        if (isCancelledRef.current) return;
+
+        // Land: reveal the grid cell, pulse previously landed cards
+        if (alreadyLanded.length > 0) {
+          setPulseSet(new Set(alreadyLanded));
+        }
+
+        setLandedIndices((prev) => [...prev, i]);
+        setActiveCardIndex(null);
+        alreadyLanded.push(i);
+
+        // Clear pulse after it plays
+        await delay(300);
+        if (isCancelledRef.current) return;
+        setPulseSet(new Set());
+
+        // Brief pause before next card enters
+        await delay(300);
+        if (isCancelledRef.current) return;
+      }
+
+      // All cards landed — show trader style selection
+      await delay(800);
+
+      if (!isCancelledRef.current) {
+        setShowTraderSelection(true);
+      }
+    };
+
+    runReveal();
+
+    return () => {
+      isCancelledRef.current = true;
+    };
+  }, [isLoading, insights]);
 
   const saveTraderStyle = async () => {
-    if (!selectedStyle || !walletAddress) {
-      return;
-    }
+    if (!selectedStyle || !walletAddress) return;
 
     setIsSaving(true);
 
@@ -1008,9 +1072,7 @@ export default function OnboardingPage() {
         })
         .eq("wallet_address", walletAddress);
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       router.push("/dashboard");
     } catch (error) {
@@ -1020,9 +1082,12 @@ export default function OnboardingPage() {
     }
   };
 
+  const activeInsight =
+    activeCardIndex !== null ? (insights[activeCardIndex] ?? null) : null;
+
   return (
     <main className="onboardingPage">
-      <section className="onboardingPanel" aria-label="Prowl onboarding analysis">
+      <div className="onboardingPanel">
         <img
           alt="Prowl owl"
           className="onboardingOwl"
@@ -1041,16 +1106,33 @@ export default function OnboardingPage() {
           <p className="onboardingMessage">{selectionMessage}</p>
         ) : null}
 
+        {/* Insight grid — always rendered once data is ready, cells fade in as cards land */}
         {!isLoading && insights.length > 0 ? (
-          <div className="onboardingInsights">
-            {insights
-              .filter((_, index) => index < revealedCount)
-              .map((insight) => (
-              <article className="onboardingInsight" key={insight.label}>
-                <p className="onboardingInsightLabel">{insight.label}</p>
-                <h2>{insight.main}</h2>
-                <p>{insight.sub}</p>
-              </article>
+          <div
+            className="onboardingGrid"
+            style={{
+              opacity: showTraderSelection ? 0.35 : 1,
+              transition: "opacity 800ms ease"
+            }}
+          >
+            {insights.map((insight, i) => (
+              <div
+                className={[
+                  "onboardingGridCell",
+                  landedIndices.includes(i) ? "landed" : "",
+                  pulseSet.has(i) ? "pulsing" : ""
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                key={insight.label}
+                ref={(el) => {
+                  gridCellRefs.current[i] = el;
+                }}
+              >
+                <p className="onboardingCardLabel">{insight.label}</p>
+                <p className="onboardingCardMain">{insight.main}</p>
+                <p className="onboardingCardSub">{insight.sub}</p>
+              </div>
             ))}
           </div>
         ) : null}
@@ -1090,7 +1172,16 @@ export default function OnboardingPage() {
             ) : null}
           </section>
         ) : null}
-      </section>
+      </div>
+
+      {/* Flying card — position: fixed, center stage during reveal */}
+      {activeInsight !== null ? (
+        <div className="onboardingFlyingCard" style={flyingStyle}>
+          <p className="onboardingCardLabel">{activeInsight.label}</p>
+          <p className="onboardingCardMain">{activeInsight.main}</p>
+          <p className="onboardingCardSub">{activeInsight.sub}</p>
+        </div>
+      ) : null}
     </main>
   );
 }
