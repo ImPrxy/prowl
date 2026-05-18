@@ -567,7 +567,7 @@ export default function OnboardingPage() {
   );
   const [loadingLineIndex, setLoadingLineIndex] = useState(0);
   const [insights, setInsights] = useState<Insight[]>([]);
-  const [visibleInsightCount, setVisibleInsightCount] = useState(0);
+  const [revealedCount, setRevealedCount] = useState(0);
   const [showTraderSelection, setShowTraderSelection] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState("");
   const [selectedStyle, setSelectedStyle] = useState<TraderStyle>();
@@ -936,7 +936,7 @@ export default function OnboardingPage() {
         }
 
         setInsights(buildInsights(totalStats, tokenData));
-        setVisibleInsightCount(0);
+        setRevealedCount(0);
 
         void runPaperHandsAnalysis(tokenData, controller.signal);
       } catch (error) {
@@ -959,17 +959,28 @@ export default function OnboardingPage() {
   }, [walletAddress]);
 
   useEffect(() => {
-    if (isLoading || insights.length === 0 || showTraderSelection) {
+    if (isLoading || insights.length === 0) {
       return;
     }
 
-    if (visibleInsightCount < insights.length) {
+    if (insights.length > revealedCount) {
       const timerId = window.setTimeout(
-        () => setVisibleInsightCount((count) => count + 1),
-        visibleInsightCount === 0 ? 150 : INSIGHT_REVEAL_DELAY_MS
+        () => setRevealedCount((count) => count + 1),
+        revealedCount === 0 ? 0 : 500
       );
 
       return () => window.clearTimeout(timerId);
+    }
+  }, [insights.length, isLoading, revealedCount]);
+
+  useEffect(() => {
+    if (
+      isLoading ||
+      insights.length === 0 ||
+      revealedCount < insights.length ||
+      showTraderSelection
+    ) {
+      return;
     }
 
     const timerId = window.setTimeout(
@@ -978,7 +989,7 @@ export default function OnboardingPage() {
     );
 
     return () => window.clearTimeout(timerId);
-  }, [insights.length, isLoading, showTraderSelection, visibleInsightCount]);
+  }, [insights.length, isLoading, revealedCount, showTraderSelection]);
 
   const saveTraderStyle = async () => {
     if (!selectedStyle || !walletAddress) {
@@ -1032,7 +1043,9 @@ export default function OnboardingPage() {
 
         {!isLoading && insights.length > 0 ? (
           <div className="onboardingInsights">
-            {insights.slice(0, visibleInsightCount).map((insight) => (
+            {insights
+              .filter((_, index) => index < revealedCount)
+              .map((insight) => (
               <article className="onboardingInsight" key={insight.label}>
                 <p className="onboardingInsightLabel">{insight.label}</p>
                 <h2>{insight.main}</h2>
