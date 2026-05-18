@@ -214,14 +214,22 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
     winningPnlValues.length > 0 ? Math.max(...winningPnlValues) : 0;
   const biggestLoss =
     losingPnlValues.length > 0 ? Math.min(...losingPnlValues) : null;
-  const panicSells = tokenData.filter(
+  const simpleTrades = tokenData.filter((token) => {
+    const swapCount = getNumber(token.num_swaps);
+
+    return swapCount !== null && swapCount <= 2;
+  });
+  const simpleLosingTrades = simpleTrades.filter((token) => getPnlUsd(token) < 0);
+  const panicSells = simpleTrades.filter(
     (token) =>
       getHoldTimeSeconds(token) < 60 &&
       getHoldTimeSeconds(token) > 0 &&
       getPnlUsd(token) < 0
   ).length;
   const panicSellRate =
-    tokensTradedTotal === 0 ? 0 : (panicSells / tokensTradedTotal) * 100;
+    simpleLosingTrades.length > 0
+      ? (panicSells / simpleLosingTrades.length) * 100
+      : 0;
   console.log(
     "ALL tokens - winners:",
     tokenData.filter((token) => getPnlUsd(token) > 0).length
@@ -275,6 +283,15 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
           Number.parseFloat(best.stats.winRate) >
           Number.parseFloat(bucket.stats.winRate)
             ? best
+            : bucket
+        );
+  const worstBucket =
+    validBuckets.length === 0
+      ? null
+      : validBuckets.reduce((worst, bucket) =>
+          Number.parseFloat(worst.stats.winRate) <
+          Number.parseFloat(bucket.stats.winRate)
+            ? worst
             : bucket
         );
   const sortedEntryMarketCaps = tokenData
@@ -377,10 +394,9 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
       ? {
           label: "WHERE YOU PERFORM",
           main: `Your win rate is highest on ${bestBucket.label} positions`,
-          sub:
-            largeStats && smallStats
-              ? `${largeStats.winRate}% win rate on large entries vs ${smallStats.winRate}% on small ones — sizing up correlates with better outcomes for you`
-              : `${bestBucket.stats.winRate}% win rate when you size ${bestBucket.range}`
+          sub: worstBucket
+            ? `${bestBucket.stats.winRate}% win rate on ${bestBucket.label} entries vs ${worstBucket.stats.winRate}% on ${worstBucket.label} ones`
+            : `${bestBucket.stats.winRate}% win rate when you size ${bestBucket.range}`
         }
       : null,
     entryInsight,
@@ -397,8 +413,8 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
                 )}% of losses`,
           sub:
             panicSellRate > 20
-              ? "Exiting too fast costs you recoverable positions"
-              : "Good. Patience is an edge."
+              ? "Exiting too fast costs you recoverable positions (based on single-entry trades)"
+              : "Good. Patience is an edge. (based on single-entry trades)"
         }
       : null,
     hasEnoughData(15) && eligibleSequences >= 5
