@@ -709,6 +709,10 @@ export default function OnboardingPage() {
               signal
             }
           );
+          console.log(
+            `${trade.token_symbol} OHLCV response status:`,
+            ohlcvResponse.status
+          );
 
           if (ohlcvResponse.status === 429) {
             rateLimited = true;
@@ -720,9 +724,35 @@ export default function OnboardingPage() {
           }
 
           const ohlcvData = await ohlcvResponse.json();
-          const peakPrice = getPeakPrice(
-            ohlcvData?.data?.attributes?.ohlcv_list
+          console.log(
+            `${trade.token_symbol} raw OHLCV keys:`,
+            Object.keys(ohlcvData?.data?.attributes || {})
           );
+          const candles = ohlcvData?.data?.attributes?.ohlcv_list || [];
+          const peakPrice = getPeakPrice(
+            candles
+          );
+          console.log(`${trade.token_symbol} candles count:`, candles.length);
+
+          if (candles.length > 0) {
+            console.log(`${trade.token_symbol} first candle:`, candles[0]);
+            console.log(`${trade.token_symbol} peak price found:`, peakPrice);
+            console.log(
+              `${trade.token_symbol} your sell price:`,
+              trade.average_sell_price
+            );
+            console.log(
+              `${trade.token_symbol} peak > sell?:`,
+              peakPrice !== null && peakPrice > trade.average_sell_price
+            );
+          }
+
+          if (candles.length === 0) {
+            console.log(
+              `${trade.token_symbol} - no candles returned, after_timestamp:`,
+              trade.last_trade
+            );
+          }
 
           tradesAnalysed += 1;
 
