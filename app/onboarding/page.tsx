@@ -2,7 +2,14 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter } from "next/navigation";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
 
@@ -302,6 +309,96 @@ function getWalletAddress(publicKey?: { toBase58: () => string } | null) {
   ).solana?.publicKey?.toBase58();
 
   return phantomAddress ?? localStorage.getItem("prowl.walletAddress") ?? "";
+}
+
+function highlightFirstMatch(
+  text: string,
+  pattern: RegExp,
+  style: CSSProperties
+): ReactNode {
+  const match = text.match(pattern);
+
+  if (!match || match.index === undefined) {
+    return text;
+  }
+
+  const value = match[0];
+
+  return (
+    <>
+      {text.slice(0, match.index)}
+      <span style={style}>{value}</span>
+      {text.slice(match.index + value.length)}
+    </>
+  );
+}
+
+function renderInsightMain(insight: Insight): ReactNode {
+  if (insight.label === "PAPER HANDS") {
+    return highlightFirstMatch(insight.main, /\$[\d,.]+[kKmM]?/, {
+      color: "#22c55e"
+    });
+  }
+
+  if (insight.label === "YOUR WIN RATE") {
+    return highlightFirstMatch(insight.main, /(?<=You win )\d+(?= in every 10 trades)/, {
+      color: "#131314",
+      fontSize: "1.2em",
+      fontWeight: 500
+    });
+  }
+
+  if (insight.label === "PANIC SELLING") {
+    const percentage = insight.main.match(/[\d.]+%/);
+    const value = percentage ? Number.parseFloat(percentage[0]) : null;
+
+    if (value === null || Number.isNaN(value)) {
+      return insight.main;
+    }
+
+    const color = value > 30 ? "#ef4444" : value < 20 ? "#22c55e" : undefined;
+    return color
+      ? highlightFirstMatch(insight.main, /[\d.]+%/, { color })
+      : insight.main;
+  }
+
+  if (insight.label === "REVENGE TRADING") {
+    const percentage = insight.main.match(/[\d.]+%/);
+    const value = percentage ? Number.parseFloat(percentage[0]) : null;
+
+    if (value === null || Number.isNaN(value) || value <= 25) {
+      return insight.main;
+    }
+
+    return highlightFirstMatch(insight.main, /[\d.]+%/, { color: "#ef4444" });
+  }
+
+  if (insight.label === "YOUR EXTREMES") {
+    const [, bestTrade, worstTrade] =
+      insight.main.match(/^Best trade: (.+?) · Worst trade: (.+)$/) ?? [];
+
+    if (!bestTrade || !worstTrade) {
+      return insight.main;
+    }
+
+    return (
+      <>
+        <span>
+          Best trade: <span style={{ color: "#22c55e" }}>{bestTrade}</span>
+        </span>
+        <span>
+          Worst trade:{" "}
+          {worstTrade.startsWith("-") ? (
+            <span style={{ color: "#ef4444" }}>{worstTrade}</span>
+          ) : (
+            worstTrade
+          )}
+        </span>
+      </>
+    );
+  }
+
+  return insight.main;
 }
 
 function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
@@ -1130,7 +1227,7 @@ export default function OnboardingPage() {
                 }}
               >
                 <p className="onboardingCardLabel">{insight.label}</p>
-                <p className="onboardingCardMain">{insight.main}</p>
+                <p className="onboardingCardMain">{renderInsightMain(insight)}</p>
                 <p className="onboardingCardSub">{insight.sub}</p>
               </div>
             ))}
@@ -1178,7 +1275,7 @@ export default function OnboardingPage() {
       {activeInsight !== null ? (
         <div className="onboardingFlyingCard" style={flyingStyle}>
           <p className="onboardingCardLabel">{activeInsight.label}</p>
-          <p className="onboardingCardMain">{activeInsight.main}</p>
+          <p className="onboardingCardMain">{renderInsightMain(activeInsight)}</p>
           <p className="onboardingCardSub">{activeInsight.sub}</p>
         </div>
       ) : null}

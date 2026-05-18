@@ -465,9 +465,17 @@ input {
 /* 2-column insight grid */
 .onboardingGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(2, auto);
   gap: 12px;
+  padding: 24px;
   width: 100%;
+}
+
+@media (max-width: 920px) {
+  .onboardingGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 @media (max-width: 520px) {
@@ -482,7 +490,7 @@ input {
   border: 0.5px solid rgba(19, 19, 20, 0.1);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.7);
-  padding: 24px;
+  padding: 20px;
   text-align: left;
   opacity: 0;
   transition: opacity 400ms ease;
@@ -498,29 +506,32 @@ input {
 
 /* Card text — shared between grid cells and the flying card */
 .onboardingCardLabel {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: rgba(19, 19, 20, 0.35);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .onboardingCardMain {
-  margin: 0 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 8px;
   color: #131314;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 36px;
+  font-size: 22px;
   font-weight: 400;
   letter-spacing: -0.02em;
-  line-height: 1.1;
+  line-height: 1.2;
 }
 
 .onboardingCardSub {
   margin: 0;
-  color: rgba(19, 19, 20, 0.45);
-  font-size: 15px;
-  line-height: 1.5;
+  color: rgba(19, 19, 20, 0.4);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 /* Flying card — position: fixed, takes center stage during reveal */
@@ -542,7 +553,17 @@ input {
 }
 
 .onboardingFlyingCard .onboardingCardMain {
+  font-size: 36px;
+  line-height: 1.1;
   margin-bottom: 16px;
+}
+
+.onboardingFlyingCard .onboardingCardLabel {
+  font-size: 12px;
+}
+
+.onboardingFlyingCard .onboardingCardSub {
+  font-size: 13px;
 }
 
 /* Trader style selection */
