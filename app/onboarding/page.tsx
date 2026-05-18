@@ -333,6 +333,21 @@ function highlightFirstMatch(
   );
 }
 
+function getInsightTitle(label: string) {
+  const titles: Record<string, string> = {
+    "HOW YOU HOLD": "Hold Rate",
+    "PANIC SELLING": "Panic Sells",
+    "PAPER HANDS": "Paper Hands",
+    "REVENGE TRADING": "Revenge Trades",
+    "WHERE YOU ENTER": "Avg Entry",
+    "WHERE YOU PERFORM": "Performance",
+    "YOUR EXTREMES": "Extremes",
+    "YOUR WIN RATE": "Winrate"
+  };
+
+  return titles[label] ?? label;
+}
+
 function renderInsightMain(insight: Insight): ReactNode {
   if (insight.label === "PAPER HANDS") {
     return highlightFirstMatch(insight.main, /\$[\d,.]+[kKmM]?/, {
@@ -383,10 +398,10 @@ function renderInsightMain(insight: Insight): ReactNode {
 
     return (
       <>
-        <span>
+        <span style={{ display: "block" }}>
           Best trade: <span style={{ color: "#22c55e" }}>{bestTrade}</span>
         </span>
-        <span>
+        <span style={{ display: "block" }}>
           Worst trade:{" "}
           {worstTrade.startsWith("-") ? (
             <span style={{ color: "#ef4444" }}>{worstTrade}</span>
@@ -1080,7 +1095,7 @@ export default function OnboardingPage() {
         setActiveCardIndex(i);
         setFlyingStyle({
           opacity: 0,
-          transform: "translate(-50%, -50%) scale(0.95)",
+          transform: "translate(-50%, -50%) scale(1.71)",
           transition: "none"
         });
 
@@ -1090,7 +1105,7 @@ export default function OnboardingPage() {
 
         setFlyingStyle({
           opacity: 1,
-          transform: "translate(-50%, -50%) scale(1)",
+          transform: "translate(-50%, -50%) scale(1.8)",
           transition: "opacity 400ms ease, transform 400ms ease"
         });
 
@@ -1112,7 +1127,7 @@ export default function OnboardingPage() {
         // Fly to grid position
         setFlyingStyle({
           opacity: 0,
-          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.6)`,
+          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1)`,
           transition:
             "opacity 600ms cubic-bezier(0.4, 0, 0.2, 1), transform 600ms cubic-bezier(0.4, 0, 0.2, 1)"
         });
@@ -1226,7 +1241,9 @@ export default function OnboardingPage() {
                   gridCellRefs.current[i] = el;
                 }}
               >
-                <p className="onboardingCardLabel">{insight.label}</p>
+                <p className="onboardingCardLabel">
+                  {getInsightTitle(insight.label)}
+                </p>
                 <p className="onboardingCardMain">{renderInsightMain(insight)}</p>
                 <p className="onboardingCardSub">{insight.sub}</p>
               </div>
@@ -1274,7 +1291,9 @@ export default function OnboardingPage() {
       {/* Flying card — position: fixed, center stage during reveal */}
       {activeInsight !== null ? (
         <div className="onboardingFlyingCard" style={flyingStyle}>
-          <p className="onboardingCardLabel">{activeInsight.label}</p>
+          <p className="onboardingCardLabel">
+            {getInsightTitle(activeInsight.label)}
+          </p>
           <p className="onboardingCardMain">{renderInsightMain(activeInsight)}</p>
           <p className="onboardingCardSub">{activeInsight.sub}</p>
         </div>
