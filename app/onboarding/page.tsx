@@ -61,6 +61,25 @@ type PhantomProvider = {
   publicKey?: { toBase58: () => string };
 };
 
+type PaperHandsTrade = {
+  average_sell_price: number;
+  avg_sell_market_cap_usd: number;
+  last_trade: number;
+  token_address: string;
+  token_symbol: string;
+  total_pnl_usd: number;
+  total_sell_amount: number;
+};
+
+type PaperHandsTradeResult = {
+  missedGains: number;
+  peakMarketCap: number;
+  rateLimited: boolean;
+  sellMarketCap: number;
+  symbol: string;
+  tradesAnalysed: number;
+};
+
 const LOADING_LINES = [
   "Reading your last 30 days...",
   "Analysing your full trade history...",
@@ -74,9 +93,10 @@ const TRADER_STYLE_REVEAL_DELAY_MS = 2_000;
 const MIN_BUCKET_SAMPLE_SIZE = 5;
 const COINGECKO_ONCHAIN_BASE =
   "https://pro-api.coingecko.com/api/v3/onchain/networks/solana";
-const PAPER_HANDS_BETWEEN_TOKEN_DELAY_MS = 2_000;
 const PAPER_HANDS_BETWEEN_POOL_AND_OHLCV_DELAY_MS = 1_000;
-const PAPER_HANDS_RETRY_DELAY_MS = 5_000;
+const PAPER_HANDS_RETRY_DELAY_MS = 3_000;
+const PAPER_HANDS_BATCH_DELAY_MS = 1_000;
+const PAPER_HANDS_BATCH_SIZE = 5;
 const PAPER_HANDS_MAX_TRADES = 15;
 
 const TRADER_STYLES: Array<{
@@ -727,6 +747,7 @@ export default function OnboardingPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadingLineIndex, setLoadingLineIndex] = useState(0);
+  const [loadingMessage, setLoadingMessage] = useState(LOADING_LINES[0]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [selectionMessage, setSelectionMessage] = useState("");
 
@@ -748,7 +769,15 @@ export default function OnboardingPage() {
     if (!isLoading) return;
 
     const id = window.setInterval(
-      () => setLoadingLineIndex((i) => (i + 1) % LOADING_LINES.length),
+      () => {
+        setLoadingLineIndex((i) => {
+          const nextIndex = (i + 1) % LOADING_LINES.length;
+          setLoadingMessage((message) =>
+            LOADING_LINES.includes(message) ? LOADING_LINES[nextIndex] : message
+          );
+          return nextIndex;
+        });
+      },
       LOADING_LINE_DURATION_MS
     );
 
@@ -819,14 +848,11 @@ export default function OnboardingPage() {
           return null;
         }
 
-        let totalMissedGains = 0;
-        let tradesAnalysed = 0;
-        let rateLimited = false;
-        let topJeet: PaperHandsData["topJeet"] = null;
+        setLoadingMessage(`Analysing ${winningTrades.length} winning trades...`);
 
-        for (let index = 0; index < winningTrades.length; index += 1) {
-          const trade = winningTrades[index];
-
+        const processOneTrade = async (
+          trade: PaperHandsTrade
+        ): Promise<PaperHandsTradeResult | null> => {
           const poolResponse = await fetchWithRetry(
             `${COINGECKO_ONCHAIN_BASE}/tokens/${encodeURIComponent(
               trade.token_address
@@ -842,12 +868,18 @@ export default function OnboardingPage() {
           );
 
           if (poolResponse.status === 429) {
-            rateLimited = true;
-            break;
+            return {
+              missedGains: 0,
+              peakMarketCap: 0,
+              rateLimited: true,
+              sellMarketCap: trade.avg_sell_market_cap_usd,
+              symbol: trade.token_symbol || "Unknown",
+              tradesAnalysed: 0
+            };
           }
 
           if (!poolResponse.ok) {
-            continue;
+            return null;
           }
 
           const poolData = await poolResponse.json();
@@ -861,7 +893,7 @@ export default function OnboardingPage() {
               : null;
 
           if (!poolAddress) {
-            continue;
+            return null;
           }
 
           await delay(PAPER_HANDS_BETWEEN_POOL_AND_OHLCV_DELAY_MS);
@@ -885,12 +917,18 @@ export default function OnboardingPage() {
           );
 
           if (ohlcvResponse.status === 429) {
-            rateLimited = true;
-            break;
+            return {
+              missedGains: 0,
+              peakMarketCap: 0,
+              rateLimited: true,
+              sellMarketCap: trade.avg_sell_market_cap_usd,
+              symbol: trade.token_symbol || "Unknown",
+              tradesAnalysed: 0
+            };
           }
 
           if (!ohlcvResponse.ok) {
-            continue;
+            return null;
           }
 
           const ohlcvData = await ohlcvResponse.json();
@@ -922,10 +960,15 @@ export default function OnboardingPage() {
             );
           }
 
-          tradesAnalysed += 1;
-
           if (peakPrice === null || peakPrice <= trade.average_sell_price) {
-            continue;
+            return {
+              missedGains: 0,
+              peakMarketCap: 0,
+              rateLimited: false,
+              sellMarketCap: trade.avg_sell_market_cap_usd,
+              symbol: trade.token_symbol || "Unknown",
+              tradesAnalysed: 1
+            };
           }
 
           const missedGains =
@@ -939,22 +982,75 @@ export default function OnboardingPage() {
             !Number.isFinite(peakMarketCap) ||
             peakMarketCap <= 0
           ) {
-            continue;
-          }
-
-          totalMissedGains += missedGains;
-
-          if (!topJeet || missedGains > topJeet.missedGains) {
-            topJeet = {
-              symbol: trade.token_symbol || "Unknown",
-              missedGains,
+            return {
+              missedGains: 0,
+              peakMarketCap: 0,
+              rateLimited: false,
               sellMarketCap: trade.avg_sell_market_cap_usd,
-              peakMarketCap
+              symbol: trade.token_symbol || "Unknown",
+              tradesAnalysed: 1
             };
           }
 
-          if (index < winningTrades.length - 1 && !rateLimited) {
-            await delay(PAPER_HANDS_BETWEEN_TOKEN_DELAY_MS);
+          return {
+            missedGains,
+            peakMarketCap,
+            rateLimited: false,
+            sellMarketCap: trade.avg_sell_market_cap_usd,
+            symbol: trade.token_symbol || "Unknown",
+            tradesAnalysed: 1
+          };
+        };
+
+        const processBatch = (trades: PaperHandsTrade[]) =>
+          Promise.all(trades.map((trade) => processOneTrade(trade)));
+
+        let totalMissedGains = 0;
+        let tradesAnalysed = 0;
+        let rateLimited = false;
+        let topJeet: PaperHandsData["topJeet"] = null;
+
+        for (
+          let index = 0;
+          index < winningTrades.length;
+          index += PAPER_HANDS_BATCH_SIZE
+        ) {
+          const batch = winningTrades.slice(index, index + PAPER_HANDS_BATCH_SIZE);
+          const results = await processBatch(batch);
+
+          for (const result of results) {
+            if (!result) {
+              continue;
+            }
+
+            if (result.rateLimited) {
+              rateLimited = true;
+            }
+
+            tradesAnalysed += result.tradesAnalysed;
+            totalMissedGains += result.missedGains;
+
+            if (
+              result.missedGains > 0 &&
+              (!topJeet || result.missedGains > topJeet.missedGains)
+            ) {
+              topJeet = {
+                symbol: result.symbol,
+                missedGains: result.missedGains,
+                sellMarketCap: result.sellMarketCap,
+                peakMarketCap: result.peakMarketCap
+              };
+            }
+          }
+
+          const processedCount = Math.min(
+            index + batch.length,
+            winningTrades.length
+          );
+          setLoadingMessage(`Trade ${processedCount} of ${winningTrades.length}...`);
+
+          if (index + PAPER_HANDS_BATCH_SIZE < winningTrades.length) {
+            await delay(PAPER_HANDS_BATCH_DELAY_MS);
           }
         }
 
@@ -984,6 +1080,8 @@ export default function OnboardingPage() {
     const fetchOnboardingData = async () => {
       try {
         setIsLoading(true);
+        setLoadingLineIndex(0);
+        setLoadingMessage("Reading your last 30 days...");
         setShowTraderSelection(false);
         setSelectionMessage("");
 
@@ -1256,8 +1354,8 @@ export default function OnboardingPage() {
         />
 
         {isLoading ? (
-          <p className="onboardingLoadingText" key={loadingLineIndex}>
-            {LOADING_LINES[loadingLineIndex]}
+          <p className="onboardingLoadingText" key={loadingMessage}>
+            {loadingMessage}
           </p>
         ) : null}
 
