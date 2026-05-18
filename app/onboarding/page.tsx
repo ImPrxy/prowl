@@ -798,28 +798,33 @@ export default function OnboardingPage() {
           rateLimited
         };
         const insight = buildPaperHandsInsight(paperHandsData);
+        console.log("Paper hands result:", paperHandsData);
+        console.log("Total missed gains:", paperHandsData?.totalMissedGains);
+        console.log("Top jeet:", paperHandsData?.topJeet);
+        console.log("Insight built:", buildPaperHandsInsight(paperHandsData));
 
         if (!insight) {
           return;
         }
 
-        setInsights((current) => {
-          if (current.some((entry) => entry.label === "PAPER HANDS")) {
-            return current;
+        setInsights((prev) => {
+          if (prev.some((entry) => entry.label === "PAPER HANDS")) {
+            return prev;
           }
 
-          const enterIndex = current.findIndex(
-            (entry) => entry.label === "WHERE YOU ENTER"
+          const whereEnterIndex = prev.findIndex(
+            (item) => item.label === "WHERE YOU ENTER"
           );
 
-          if (enterIndex === -1) {
-            return [...current, insight];
+          if (whereEnterIndex === -1) {
+            return [...prev, insight];
           }
 
-          const next = [...current];
-          next.splice(enterIndex + 1, 0, insight);
-          return next;
+          const newInsights = [...prev];
+          newInsights.splice(whereEnterIndex + 1, 0, insight);
+          return newInsights;
         });
+        console.log("setInsights called with paper hands insight");
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
