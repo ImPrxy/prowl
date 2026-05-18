@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
 
+const CIELO_TIMEFRAME_BY_PERIOD: Record<string, string> = {
+  "1d": "1d",
+  "1m": "30d",
+  "1w": "7d",
+  all: "max"
+};
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const address = searchParams.get("address");
+  const period = searchParams.get("period") ?? "all";
   const cieloApiKey = process.env.CIELO_API_KEY;
 
   if (!address) {
@@ -25,7 +33,10 @@ export async function GET(request: Request) {
     )}/pnl/total-stats`
   );
 
-  cieloUrl.searchParams.set("timeframe", "30d");
+  cieloUrl.searchParams.set(
+    "timeframe",
+    CIELO_TIMEFRAME_BY_PERIOD[period] ?? CIELO_TIMEFRAME_BY_PERIOD.all
+  );
 
   console.log("Calling Cielo PnL URL:", cieloUrl.toString());
   console.log("Fetching with params:", Object.fromEntries(cieloUrl.searchParams));

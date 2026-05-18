@@ -1,6 +1,17 @@
 import { NextResponse } from "next/server";
 
-async function fetchAllTokens(walletAddress: string, apiKey: string) {
+const CIELO_TIMEFRAME_BY_PERIOD: Record<string, string> = {
+  "1d": "1d",
+  "1m": "30d",
+  "1w": "7d",
+  all: "max"
+};
+
+async function fetchAllTokens(
+  walletAddress: string,
+  apiKey: string,
+  period: string
+) {
   let allTokens: unknown[] = [];
   let nextObject: string | null = null;
   let hasNextPage = true;
@@ -11,7 +22,10 @@ async function fetchAllTokens(walletAddress: string, apiKey: string) {
         walletAddress
       )}/pnl/tokens`
     );
-    cieloUrl.searchParams.set("timeframe", "30d");
+    cieloUrl.searchParams.set(
+      "timeframe",
+      CIELO_TIMEFRAME_BY_PERIOD[period] ?? CIELO_TIMEFRAME_BY_PERIOD.all
+    );
 
     if (nextObject) {
       cieloUrl.searchParams.set("next_object", nextObject);
@@ -62,6 +76,7 @@ async function fetchAllTokens(walletAddress: string, apiKey: string) {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const address = searchParams.get("address");
+  const period = searchParams.get("period") ?? "all";
   const cieloApiKey = process.env.CIELO_API_KEY;
 
   if (!address) {
@@ -79,7 +94,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const allTokens = await fetchAllTokens(address, cieloApiKey);
+    const allTokens = await fetchAllTokens(address, cieloApiKey, period);
 
     return NextResponse.json(allTokens);
   } catch (error) {

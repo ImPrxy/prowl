@@ -474,7 +474,9 @@ export default function OnboardingPage() {
         const pnlUrl = new URL("/api/wallet/pnl", window.location.origin);
         const tokensUrl = new URL("/api/wallet/pnl/tokens", window.location.origin);
         pnlUrl.searchParams.set("address", walletAddress);
+        pnlUrl.searchParams.set("period", "1m");
         tokensUrl.searchParams.set("address", walletAddress);
+        tokensUrl.searchParams.set("period", "1m");
 
         const [pnlResponse, tokensResponse] = await Promise.all([
           fetch(pnlUrl, { signal: controller.signal }),

@@ -43,11 +43,11 @@ type ChartPoint = {
 };
 
 const TIME_FILTERS: TimeFilter[] = ["1D", "1W", "1M", "ALL"];
-const TIME_FILTER_TIMEFRAMES: Record<TimeFilter, string> = {
+const TIME_FILTER_PERIODS: Record<TimeFilter, string> = {
   "1D": "1d",
-  "1W": "7d",
-  "1M": "30d",
-  ALL: "max"
+  "1W": "1w",
+  "1M": "1m",
+  ALL: "all"
 };
 const TIME_FILTER_DAYS: Partial<Record<TimeFilter, number>> = {
   "1D": 1,
@@ -56,7 +56,7 @@ const TIME_FILTER_DAYS: Partial<Record<TimeFilter, number>> = {
 };
 const CHART_TIMEFRAMES = TIME_FILTERS.map((label) => ({
   label,
-  timeframe: TIME_FILTER_TIMEFRAMES[label]
+  period: TIME_FILTER_PERIODS[label]
 }));
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null;
@@ -129,6 +129,21 @@ function formatUsd(value: unknown) {
   }).format(amount);
 }
 
+function formatOptionalUsd(value: unknown) {
+  const amount = getNumber(value);
+
+  if (amount === null || amount === 0) {
+    return "—";
+  }
+
+  return new Intl.NumberFormat("en", {
+    currency: "USD",
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2,
+    style: "currency"
+  }).format(amount);
+}
+
 function getFirstValue(...values: unknown[]) {
   return values.find((value) => value !== undefined && value !== null) ?? null;
 }
@@ -176,13 +191,19 @@ function formatInteger(value: unknown) {
 
 function formatHoldTime(value: unknown) {
   if (typeof value === "string" && value.trim()) {
-    return value;
+    const normalizedValue = value.trim().toLowerCase();
+
+    return normalizedValue === "0" ||
+      normalizedValue === "0m" ||
+      normalizedValue === "0s"
+      ? "—"
+      : value;
   }
 
   const seconds = getNumber(value);
 
-  if (seconds === null) {
-    return "--";
+  if (seconds === null || seconds === 0) {
+    return "—";
   }
 
   const days = Math.floor(seconds / 86_400);
@@ -351,9 +372,9 @@ export default function Dashboard() {
 
     const controller = new AbortController();
     const params = new URLSearchParams({ address: walletAddress });
-    const timeframe = TIME_FILTER_TIMEFRAMES[selectedFilter];
+    const period = TIME_FILTER_PERIODS[selectedFilter];
 
-    params.set("timeframe", timeframe);
+    params.set("period", period);
 
     setIsStatsLoading(true);
 
@@ -408,10 +429,10 @@ export default function Dashboard() {
     const controller = new AbortController();
 
     Promise.all(
-      CHART_TIMEFRAMES.map(async ({ label, timeframe }) => {
+      CHART_TIMEFRAMES.map(async ({ label, period }) => {
         const params = new URLSearchParams({
           address: walletAddress,
-          timeframe
+          period
         });
         const response = await fetch(`/api/wallet/pnl?${params.toString()}`, {
           signal: controller.signal
@@ -554,7 +575,7 @@ export default function Dashboard() {
               >
                 <p className="statLabel">Biggest Win</p>
                 <p className="statValue financialPositive">
-                  {formatUsd(
+                  {formatOptionalUsd(
                     getFirstValue(pnlStats.biggest_win_usd, pnlStats.biggest_win)
                   )}
                 </p>
@@ -565,7 +586,7 @@ export default function Dashboard() {
               >
                 <p className="statLabel">Biggest Loss</p>
                 <p className="statValue financialNegative">
-                  {formatUsd(
+                  {formatOptionalUsd(
                     getFirstValue(
                       pnlStats.biggest_loss_usd,
                       pnlStats.biggest_loss
@@ -598,6 +619,16 @@ export default function Dashboard() {
                       />
                       <YAxis
                         axisLine={false}
+                        domain={["auto", "auto"]}
+                        tickFormatter={(value) => {
+                          const amount = Number(value);
+
+                          if (Math.abs(amount) >= 1000) {
+                            return `$${(amount / 1000).toFixed(1)}k`;
+                          }
+
+                          return `$${amount.toFixed(0)}`;
+                        }}
                         tickLine={false}
                         tick={{ fill: "var(--text-muted)", fontSize: 11 }}
                         width={42}
