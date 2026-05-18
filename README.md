@@ -12,6 +12,6 @@ Set these in Vercel Project Settings > Environment Variables:
 - `HELIUS_API_KEY`
 - `CIELO_API_KEY`
 
-The `NEXT_PUBLIC_` Supabase values are intentionally available to browser code.
-The Helius, Cielo, and Supabase service role keys are only read from server-side
-API routes.
+The `NEXT_PUBLIC_` Supabase values are intentionally available to browser code.  
+The Helius, Cielo, and Supabase service role keys are only read from server-side  
+API routes..
