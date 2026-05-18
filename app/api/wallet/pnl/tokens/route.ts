@@ -11,10 +11,16 @@ async function fetchAllTokens(walletAddress: string, apiKey: string) {
         walletAddress
       )}/pnl/tokens`
     );
+    cieloUrl.searchParams.set("timeframe", "max");
 
     if (nextObject) {
       cieloUrl.searchParams.set("next_object", nextObject);
     }
+
+    console.log(
+      "Fetching with params:",
+      Object.fromEntries(cieloUrl.searchParams)
+    );
 
     const response = await fetch(cieloUrl, {
       headers: {

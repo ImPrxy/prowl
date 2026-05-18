@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const address = searchParams.get("address");
-  const timeframe = searchParams.get("timeframe");
   const cieloApiKey = process.env.CIELO_API_KEY;
 
   if (!address) {
@@ -26,11 +25,10 @@ export async function GET(request: Request) {
     )}/pnl/total-stats`
   );
 
-  if (timeframe) {
-    cieloUrl.searchParams.set("timeframe", timeframe);
-  }
+  cieloUrl.searchParams.set("timeframe", "max");
 
   console.log("Calling Cielo PnL URL:", cieloUrl.toString());
+  console.log("Fetching with params:", Object.fromEntries(cieloUrl.searchParams));
 
   const response = await fetch(cieloUrl, {
     headers: {

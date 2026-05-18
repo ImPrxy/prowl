@@ -222,37 +222,58 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   ).length;
   const panicSellRate =
     tokensTradedTotal === 0 ? 0 : (panicSells / tokensTradedTotal) * 100;
+  console.log(
+    "ALL tokens - winners:",
+    tokenData.filter((token) => getPnlUsd(token) > 0).length
+  );
+  console.log(
+    "ALL tokens - losers:",
+    tokenData.filter((token) => getPnlUsd(token) < 0).length
+  );
+  console.log("ALL tokens - total:", tokenData.length);
   const small = tokenData.filter((token) => getTotalBuyUsd(token) < 100);
   const medium = tokenData.filter((token) => {
     const buyUsd = getTotalBuyUsd(token);
     return buyUsd >= 100 && buyUsd <= 500;
   });
   const large = tokenData.filter((token) => getTotalBuyUsd(token) > 500);
-  const getBucketWinRate = (bucket: TokenStats[]) => {
+  const getBucketStats = (bucket: TokenStats[]) => {
     if (bucket.length < MIN_BUCKET_SAMPLE_SIZE) {
       return null;
     }
 
     const wins = bucket.filter((token) => getPnlUsd(token) > 0).length;
+    const losses = bucket.filter((token) => getPnlUsd(token) < 0).length;
+    const winRate = ((wins / bucket.length) * 100).toFixed(1);
 
-    return ((wins / bucket.length) * 100).toFixed(1);
+    console.log(
+      `Bucket size: ${bucket.length}, wins: ${wins}, losses: ${losses}, rate: ${winRate}%`
+    );
+
+    return { count: bucket.length, winRate };
   };
-  const smallRate = getBucketWinRate(small);
-  const mediumRate = getBucketWinRate(medium);
-  const largeRate = getBucketWinRate(large);
+  const smallStats = getBucketStats(small);
+  const mediumStats = getBucketStats(medium);
+  const largeStats = getBucketStats(large);
   const validBuckets = [
-    { label: "small", range: "under $100", rate: smallRate },
-    { label: "medium", range: "$100-$500", rate: mediumRate },
-    { label: "large", range: "over $500", rate: largeRate }
+    { label: "small", range: "under $100", stats: smallStats },
+    { label: "medium", range: "$100-$500", stats: mediumStats },
+    { label: "large", range: "over $500", stats: largeStats }
   ].filter(
-    (bucket): bucket is { label: string; range: string; rate: string } =>
-      bucket.rate !== null
+    (
+      bucket
+    ): bucket is {
+      label: string;
+      range: string;
+      stats: { count: number; winRate: string };
+    } => bucket.stats !== null
   );
   const bestBucket =
     validBuckets.length === 0
       ? null
       : validBuckets.reduce((best, bucket) =>
-          Number.parseFloat(best.rate) > Number.parseFloat(bucket.rate)
+          Number.parseFloat(best.stats.winRate) >
+          Number.parseFloat(bucket.stats.winRate)
             ? best
             : bucket
         );
@@ -349,7 +370,7 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
       ? {
           label: "WHERE YOU PERFORM",
           main: `Your win rate is highest on ${bestBucket.label} positions`,
-          sub: `${bestBucket.rate}% win rate when you size ${bestBucket.range}`
+          sub: `${bestBucket.stats.winRate}% win rate when you size ${bestBucket.range}`
         }
       : null,
     entryInsight,
