@@ -65,6 +65,12 @@ const LOADING_LINE_DURATION_MS = 1_800;
 const INSIGHT_REVEAL_DELAY_MS = 2_000;
 const TRADER_STYLE_REVEAL_DELAY_MS = 2_000;
 const MIN_BUCKET_SAMPLE_SIZE = 5;
+const COINGECKO_ONCHAIN_BASE =
+  "https://pro-api.coingecko.com/api/v2/onchain/networks/solana";
+const PAPER_HANDS_BETWEEN_TOKEN_DELAY_MS = 2_000;
+const PAPER_HANDS_BETWEEN_POOL_AND_OHLCV_DELAY_MS = 1_000;
+const PAPER_HANDS_RETRY_DELAY_MS = 5_000;
+const PAPER_HANDS_MAX_TRADES = 15;
 
 const TRADER_STYLES: Array<{
   description: string;
@@ -113,6 +119,43 @@ function average(values: number[]) {
   }
 
   return values.reduce((total, value) => total + value, 0) / values.length;
+}
+
+function delay(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(url: string, options: RequestInit) {
+  const response = await fetch(url, options);
+
+  if (response.status === 429) {
+    await delay(PAPER_HANDS_RETRY_DELAY_MS);
+    return fetch(url, options);
+  }
+
+  return response;
+}
+
+function getPeakPrice(candles: unknown) {
+  if (!Array.isArray(candles)) {
+    return null;
+  }
+
+  let peak = 0;
+
+  for (const candle of candles) {
+    if (!Array.isArray(candle)) {
+      continue;
+    }
+
+    const high = getNumber(candle[2]);
+
+    if (high !== null && high > peak) {
+      peak = high;
+    }
+  }
+
+  return peak > 0 ? peak : null;
 }
 
 function unwrapTotalStats(value: unknown): TotalStats {
@@ -570,7 +613,7 @@ export default function OnboardingPage() {
               (getNumber(b.total_pnl_usd) ?? 0) -
               (getNumber(a.total_pnl_usd) ?? 0)
           )
-          .slice(0, 30)
+          .slice(0, PAPER_HANDS_MAX_TRADES)
           .map((token) => ({
             token_address:
               typeof token.token_address === "string"
@@ -600,19 +643,126 @@ export default function OnboardingPage() {
           return;
         }
 
-        const response = await fetch("/api/wallet/paper-hands", {
-          body: JSON.stringify({ trades: winningTrades }),
-          cache: "no-store",
-          headers: { "Content-Type": "application/json" },
-          method: "POST",
-          signal
-        });
+        const apiKey = process.env.NEXT_PUBLIC_COINGECKO_API_KEY;
 
-        if (!response.ok) {
+        if (!apiKey) {
           return;
         }
 
-        const paperHandsData = (await response.json()) as PaperHandsData;
+        let totalMissedGains = 0;
+        let tradesAnalysed = 0;
+        let rateLimited = false;
+        let topJeet: PaperHandsData["topJeet"] = null;
+
+        for (let index = 0; index < winningTrades.length; index += 1) {
+          const trade = winningTrades[index];
+
+          const poolResponse = await fetchWithRetry(
+            `${COINGECKO_ONCHAIN_BASE}/tokens/${encodeURIComponent(
+              trade.token_address
+            )}/pools?page=1`,
+            {
+              cache: "no-store",
+              headers: {
+                Accept: "application/json",
+                "x-cg-pro-api-key": apiKey
+              },
+              signal
+            }
+          );
+
+          if (poolResponse.status === 429) {
+            rateLimited = true;
+            break;
+          }
+
+          if (!poolResponse.ok) {
+            continue;
+          }
+
+          const poolData = await poolResponse.json();
+          const poolAddress =
+            typeof poolData?.data?.[0]?.attributes?.address === "string"
+              ? poolData.data[0].attributes.address
+              : null;
+
+          if (!poolAddress) {
+            continue;
+          }
+
+          await delay(PAPER_HANDS_BETWEEN_POOL_AND_OHLCV_DELAY_MS);
+
+          const ohlcvResponse = await fetchWithRetry(
+            `${COINGECKO_ONCHAIN_BASE}/pools/${encodeURIComponent(
+              poolAddress
+            )}/ohlcv/hour?after_timestamp=${trade.last_trade}&limit=1000`,
+            {
+              cache: "no-store",
+              headers: {
+                Accept: "application/json",
+                "x-cg-pro-api-key": apiKey
+              },
+              signal
+            }
+          );
+
+          if (ohlcvResponse.status === 429) {
+            rateLimited = true;
+            break;
+          }
+
+          if (!ohlcvResponse.ok) {
+            continue;
+          }
+
+          const ohlcvData = await ohlcvResponse.json();
+          const peakPrice = getPeakPrice(
+            ohlcvData?.data?.attributes?.ohlcv_list
+          );
+
+          tradesAnalysed += 1;
+
+          if (peakPrice === null || peakPrice <= trade.average_sell_price) {
+            continue;
+          }
+
+          const missedGains =
+            (peakPrice - trade.average_sell_price) * trade.total_sell_amount;
+          const priceRatio = peakPrice / trade.average_sell_price;
+          const peakMarketCap = trade.avg_sell_market_cap_usd * priceRatio;
+
+          if (
+            !Number.isFinite(missedGains) ||
+            missedGains <= 0 ||
+            !Number.isFinite(peakMarketCap) ||
+            peakMarketCap <= 0
+          ) {
+            continue;
+          }
+
+          totalMissedGains += missedGains;
+
+          if (!topJeet || missedGains > topJeet.missedGains) {
+            topJeet = {
+              symbol: trade.token_symbol || "Unknown",
+              missedGains,
+              sellMarketCap: trade.avg_sell_market_cap_usd,
+              peakMarketCap
+            };
+          }
+
+          if (index < winningTrades.length - 1 && !rateLimited) {
+            await delay(PAPER_HANDS_BETWEEN_TOKEN_DELAY_MS);
+          }
+        }
+
+        const paperHandsData: PaperHandsData = {
+          totalMissedGains,
+          tradesAnalysed,
+          totalTradesRequested: winningTrades.length,
+          topJeet,
+          rateLimited
+        };
         const insight = buildPaperHandsInsight(paperHandsData);
 
         if (!insight) {
