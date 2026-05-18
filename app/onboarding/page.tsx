@@ -344,7 +344,7 @@ const STAT_CARD_META: Record<
   },
   "PANIC SELLING": {
     iconBgColor: "rgba(239,68,68,0.1)",
-    iconClass: "ti-run",
+    iconClass: "ti-bolt",
     iconColor: "#ef4444",
     title: "Panic Sells"
   },
@@ -356,7 +356,7 @@ const STAT_CARD_META: Record<
   },
   "REVENGE TRADING": {
     iconBgColor: "rgba(239,68,68,0.1)",
-    iconClass: "ti-flame",
+    iconClass: "ti-refresh",
     iconColor: "#ef4444",
     title: "Revenge Trades"
   },
@@ -368,14 +368,14 @@ const STAT_CARD_META: Record<
   },
   "WHERE YOU PERFORM": {
     iconBgColor: "rgba(251,146,60,0.1)",
-    iconClass: "ti-chart-bar",
+    iconClass: "ti-trophy",
     iconColor: "#fb923c",
     title: "Performance"
   },
   "YOUR EXTREMES": {
-    iconBgColor: "rgba(99,102,241,0.1)",
-    iconClass: "ti-arrows-diff",
-    iconColor: "#6366f1",
+    iconBgColor: "rgba(34,197,94,0.1)",
+    iconClass: "ti-power",
+    iconColor: "#22c55e",
     title: "Extremes"
   },
   "YOUR WIN RATE": {
