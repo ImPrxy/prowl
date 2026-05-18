@@ -520,7 +520,7 @@ input {
 }
 
 .onboardingGridCell.landed {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .onboardingGridCell.pulsing {

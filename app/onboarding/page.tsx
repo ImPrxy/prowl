@@ -1365,13 +1365,7 @@ export default function OnboardingPage() {
 
         {/* Insight grid — always rendered once data is ready, cells fade in as cards land */}
         {!isLoading && insights.length > 0 ? (
-          <div
-            className="onboardingGrid"
-            style={{
-              opacity: showTraderSelection ? 0.35 : 1,
-              transition: "opacity 800ms ease"
-            }}
-          >
+          <div className="onboardingGrid">
             {insights.map((insight, i) => (
               <div
                 className={[
