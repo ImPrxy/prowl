@@ -190,9 +190,6 @@ function getWalletAddress(publicKey?: { toBase58: () => string } | null) {
 function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   const tokensTradedTotal = getNumber(totalStats.tokens_traded) ?? tokenData.length;
   const hasEnoughData = (minimum: number) => tokensTradedTotal >= minimum;
-  const rawWinRate =
-    getNumber(totalStats.win_rate) ?? getNumber(totalStats.winrate) ?? 0;
-  const winRate = Math.abs(rawWinRate) <= 1 ? rawWinRate * 100 : rawWinRate;
   const winners = tokenData.filter(
     (token) => getPnlUsd(token) > 0 && getHoldTimeSeconds(token) > 0
   );
@@ -210,6 +207,9 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
     .filter((pnl): pnl is number => pnl !== null && pnl !== 0);
   const winningPnlValues = pnlValues.filter((pnl) => pnl > 0);
   const losingPnlValues = pnlValues.filter((pnl) => pnl < 0);
+  const perTokenWinRate =
+    pnlValues.length === 0 ? 0 : (winningPnlValues.length / pnlValues.length) * 100;
+  const winsPerTen = Math.round(perTokenWinRate / 10);
   const biggestWin =
     winningPnlValues.length > 0 ? Math.max(...winningPnlValues) : 0;
   const biggestLoss =
@@ -280,38 +280,45 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   const sortedTokens = [...tokenData].sort(
     (a, b) => getTradeRecency(a) - getTradeRecency(b)
   );
-  const averageEntryMarketCaps = tokenData
+  const sortedEntryMarketCaps = tokenData
     .map((token) => getNumber(token.avg_buy_market_cap_usd))
-    .filter((marketCap): marketCap is number => marketCap !== null && marketCap > 0);
-  const averageEntryMarketCap =
-    averageEntryMarketCaps.length > 0 ? average(averageEntryMarketCaps) : null;
+    .filter((marketCap): marketCap is number => marketCap !== null && marketCap > 0)
+    .sort((a, b) => a - b);
+  const medianEntryMarketCap =
+    sortedEntryMarketCaps.length === 0
+      ? null
+      : sortedEntryMarketCaps.length % 2 === 0
+        ? (sortedEntryMarketCaps[sortedEntryMarketCaps.length / 2 - 1] +
+            sortedEntryMarketCaps[sortedEntryMarketCaps.length / 2]) /
+          2
+        : sortedEntryMarketCaps[Math.floor(sortedEntryMarketCaps.length / 2)];
   const entryInsight =
-    averageEntryMarketCap === null
+    medianEntryMarketCap === null
       ? {
           label: "WHERE YOU ENTER",
           main: "Not enough data yet",
           sub: "Prowl needs market cap data before it can judge your entries."
         }
-      : averageEntryMarketCap < 50_000
+      : medianEntryMarketCap < 50_000
         ? {
             label: "WHERE YOU ENTER",
             main: `You hunt early — average entry at ${formatMarketCap(
-              averageEntryMarketCap
+              medianEntryMarketCap
             )} market cap`,
             sub: "High risk, high reward. You like finding things before they move."
           }
-        : averageEntryMarketCap <= 500_000
+        : medianEntryMarketCap <= 500_000
           ? {
               label: "WHERE YOU ENTER",
               main: `You enter at mid-cap — average ${formatMarketCap(
-                averageEntryMarketCap
+                medianEntryMarketCap
               )} market cap`,
               sub: "Balanced risk. You wait for some confirmation before entering."
             }
           : {
               label: "WHERE YOU ENTER",
               main: `You buy late — average entry at ${formatMarketCap(
-                averageEntryMarketCap
+                medianEntryMarketCap
               )} market cap`,
               sub: "You prefer safety over upside. Earlier entries could improve your ROI."
             };
@@ -340,9 +347,13 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   return [
     {
       label: "YOUR WIN RATE",
-      main: `You win ${Math.round(winRate / 10)} in every 10 trades`,
-      sub: `Across ${Math.round(tokensTradedTotal).toLocaleString("en")} tokens traded${
-        tokensTradedTotal < 20
+      main: `You win ${winsPerTen} in every 10 trades`,
+      sub: `Across ${tokenData.length.toLocaleString(
+        "en"
+      )} tokens — per token basis${
+        tokenData.length >= 1000 ? " (showing your most recent 1,000 trades)" : ""
+      }${
+        tokenData.length < 20
           ? " — early data, patterns will sharpen over time"
           : ""
       }`
@@ -370,7 +381,10 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
       ? {
           label: "WHERE YOU PERFORM",
           main: `Your win rate is highest on ${bestBucket.label} positions`,
-          sub: `${bestBucket.stats.winRate}% win rate when you size ${bestBucket.range}`
+          sub:
+            largeStats && smallStats
+              ? `${largeStats.winRate}% win rate on large entries vs ${smallStats.winRate}% on small ones — sizing up correlates with better outcomes for you`
+              : `${bestBucket.stats.winRate}% win rate when you size ${bestBucket.range}`
         }
       : null,
     entryInsight,
