@@ -471,12 +471,25 @@ input {
   text-align: center;
 }
 
+.onboardingStatsTitle {
+  max-width: 872px;
+  margin: 0 auto 18px;
+  padding: 0 24px;
+  color: #131314;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 40px;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  text-align: center;
+}
+
 .onboardingStatsGrid {
   display: grid;
-  grid-template-columns: repeat(3, 240px);
+  grid-template-columns: repeat(3, 280px);
   gap: 16px;
   justify-content: center;
-  max-width: 752px;
+  max-width: 872px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -489,19 +502,19 @@ input {
 }
 
 .onboardingStatsLastRow .onboardingStatCard {
-  width: 240px;
+  width: 280px;
 }
 
 .onboardingStatCard {
-  width: 240px;
-  min-height: 126px;
+  width: 280px;
+  min-height: 154px;
   background: rgba(255, 255, 255, 0.88);
   border: 0.5px solid rgba(19, 19, 20, 0.07);
-  border-radius: 10px;
-  padding: 16px;
+  border-radius: 12px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
   text-align: left;
   box-shadow:
     0 10px 28px rgba(19, 19, 20, 0.035),
@@ -511,14 +524,14 @@ input {
 .onboardingStatCardHeader {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: 10px;
+  margin-bottom: 5px;
 }
 
 .iconContainer {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -526,11 +539,11 @@ input {
 }
 
 .iconContainer i {
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .onboardingStatCardTitle {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: #131314;
   flex: 1;
@@ -538,13 +551,13 @@ input {
 }
 
 .onboardingStatCardInfo {
-  font-size: 13px;
+  font-size: 14px;
   color: rgba(19, 19, 20, 0.18);
   cursor: pointer;
 }
 
 .onboardingStatNumber {
-  font-size: 18px;
+  font-size: 24px;
   font-weight: 700;
   color: #131314;
   line-height: 1.1;
@@ -552,13 +565,13 @@ input {
 }
 
 .onboardingStatDetail {
-  font-size: 9px;
+  font-size: 11px;
   color: rgba(19, 19, 20, 0.55);
   line-height: 1.35;
 }
 
 .onboardingStatSubtext {
-  font-size: 8px;
+  font-size: 10px;
   color: rgba(19, 19, 20, 0.35);
   line-height: 1.35;
 }

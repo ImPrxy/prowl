@@ -1217,39 +1217,12 @@ export default function OnboardingPage() {
           ) : null}
 
           {insights.length > 0 ? (
-            <div className="onboardingStatsGrid">
-              {insights.slice(0, 6).map((insight) => (
-                <article className="onboardingStatCard" key={insight.label}>
-                  <div className="onboardingStatCardHeader">
-                    <div
-                      className="iconContainer"
-                      style={{ background: insight.iconBgColor }}
-                    >
-                      <i
-                        aria-hidden="true"
-                        className={`ti ${insight.iconClass}`}
-                        style={{ color: insight.iconColor }}
-                      />
-                    </div>
-                    <span className="onboardingStatCardTitle">{insight.title}</span>
-                    <i
-                      aria-hidden="true"
-                      className="ti ti-info-circle onboardingStatCardInfo"
-                    />
-                  </div>
-                  <div
-                    className="onboardingStatNumber"
-                    style={insight.statColor ? { color: insight.statColor } : undefined}
-                  >
-                    {insight.statNumber}
-                  </div>
-                  <div className="onboardingStatDetail">{insight.detail}</div>
-                  <div className="onboardingStatSubtext">{insight.sub}</div>
-                </article>
-              ))}
-
-              <div className="onboardingStatsLastRow">
-                {insights.slice(6, 8).map((insight) => (
+            <>
+              <h1 className="onboardingStatsTitle">
+                Some of your stats this month
+              </h1>
+              <div className="onboardingStatsGrid">
+                {insights.slice(0, 6).map((insight) => (
                   <article className="onboardingStatCard" key={insight.label}>
                     <div className="onboardingStatCardHeader">
                       <div
@@ -1280,8 +1253,42 @@ export default function OnboardingPage() {
                     <div className="onboardingStatSubtext">{insight.sub}</div>
                   </article>
                 ))}
+
+                <div className="onboardingStatsLastRow">
+                  {insights.slice(6, 8).map((insight) => (
+                    <article className="onboardingStatCard" key={insight.label}>
+                      <div className="onboardingStatCardHeader">
+                        <div
+                          className="iconContainer"
+                          style={{ background: insight.iconBgColor }}
+                        >
+                          <i
+                            aria-hidden="true"
+                            className={`ti ${insight.iconClass}`}
+                            style={{ color: insight.iconColor }}
+                          />
+                        </div>
+                        <span className="onboardingStatCardTitle">{insight.title}</span>
+                        <i
+                          aria-hidden="true"
+                          className="ti ti-info-circle onboardingStatCardInfo"
+                        />
+                      </div>
+                      <div
+                        className="onboardingStatNumber"
+                        style={
+                          insight.statColor ? { color: insight.statColor } : undefined
+                        }
+                      >
+                        {insight.statNumber}
+                      </div>
+                      <div className="onboardingStatDetail">{insight.detail}</div>
+                      <div className="onboardingStatSubtext">{insight.sub}</div>
+                    </article>
+                  ))}
+                </div>
               </div>
-            </div>
+            </>
           ) : null}
 
           <section className="traderSection" aria-label="Trader style">
