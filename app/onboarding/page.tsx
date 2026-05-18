@@ -1315,7 +1315,7 @@ export default function OnboardingPage() {
                   <img
                     alt={style.title}
                     className="traderImage"
-                    src={`/coins/${style.title}.png`}
+                    src={`/coins/${style.id}.png`}
                   />
                   <h3 className="traderTitle">{style.title}</h3>
                   <p className="traderDesc">{style.description}</p>
