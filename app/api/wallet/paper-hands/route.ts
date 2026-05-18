@@ -4,12 +4,16 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const GECKO_BASE = "https://api.geckoterminal.com/api/v2/networks/solana";
-const RATE_LIMIT_DELAY_MS = 250;
+const BETWEEN_TOKEN_DELAY_MS = 600;
+const BETWEEN_POOL_AND_OHLCV_DELAY_MS = 300;
+const RETRY_DELAY_MS = 2_000;
+const MAX_TRADES_TO_ANALYSE = 30;
 
 type PaperHandsTradeInput = {
   token_address?: unknown;
   token_symbol?: unknown;
   average_sell_price?: unknown;
+  avg_sell_market_cap_usd?: unknown;
   total_sell_amount?: unknown;
   last_trade?: unknown;
   total_pnl_usd?: unknown;
@@ -18,12 +22,23 @@ type PaperHandsTradeInput = {
 type TopJeet = {
   symbol: string;
   missedGains: number;
-  sellPrice: number;
-  peakPrice: number;
+  sellMarketCap: number;
+  peakMarketCap: number;
 };
 
 function delay(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(url: string, options: RequestInit) {
+  const response = await fetch(url, options);
+
+  if (response.status === 429) {
+    await delay(RETRY_DELAY_MS);
+    return fetch(url, options);
+  }
+
+  return response;
 }
 
 function buildHeaders() {
@@ -58,13 +73,17 @@ function normalizeTrade(input: PaperHandsTradeInput) {
       ? input.token_symbol.trim()
       : "Unknown";
   const averageSellPrice = toNumber(input?.average_sell_price);
+  const avgSellMarketCapUsd = toNumber(input?.avg_sell_market_cap_usd);
   const totalSellAmount = toNumber(input?.total_sell_amount);
   const lastTrade = toNumber(input?.last_trade);
+  const totalPnlUsd = toNumber(input?.total_pnl_usd) ?? 0;
 
   if (
     !tokenAddress ||
     averageSellPrice === null ||
     averageSellPrice <= 0 ||
+    avgSellMarketCapUsd === null ||
+    avgSellMarketCapUsd <= 0 ||
     totalSellAmount === null ||
     totalSellAmount <= 0 ||
     lastTrade === null ||
@@ -77,8 +96,10 @@ function normalizeTrade(input: PaperHandsTradeInput) {
     tokenAddress,
     tokenSymbol,
     averageSellPrice,
+    avgSellMarketCapUsd,
     totalSellAmount,
-    lastTrade
+    lastTrade,
+    totalPnlUsd
   };
 }
 
@@ -121,7 +142,9 @@ export async function POST(request: Request) {
     .map(normalizeTrade)
     .filter((trade): trade is NonNullable<ReturnType<typeof normalizeTrade>> =>
       Boolean(trade)
-    );
+    )
+    .sort((a, b) => b.totalPnlUsd - a.totalPnlUsd)
+    .slice(0, MAX_TRADES_TO_ANALYSE);
 
   if (normalizedTrades.length === 0) {
     return NextResponse.json({
@@ -144,7 +167,7 @@ export async function POST(request: Request) {
     const trade = normalizedTrades[index];
 
     try {
-      const poolResponse = await fetch(
+      const poolResponse = await fetchWithRetry(
         `${GECKO_BASE}/tokens/${encodeURIComponent(trade.tokenAddress)}/pools?page=1`,
         { headers, cache: "no-store" }
       );
@@ -171,7 +194,9 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const ohlcvResponse = await fetch(
+      await delay(BETWEEN_POOL_AND_OHLCV_DELAY_MS);
+
+      const ohlcvResponse = await fetchWithRetry(
         `${GECKO_BASE}/pools/${encodeURIComponent(poolAddress)}/ohlcv/hour?after_timestamp=${trade.lastTrade}&limit=1000`,
         { headers, cache: "no-store" }
       );
@@ -199,8 +224,15 @@ export async function POST(request: Request) {
 
       const missedGains =
         (peakPrice - trade.averageSellPrice) * trade.totalSellAmount;
+      const priceRatio = peakPrice / trade.averageSellPrice;
+      const estimatedPeakMarketCap = trade.avgSellMarketCapUsd * priceRatio;
 
-      if (!Number.isFinite(missedGains) || missedGains <= 0) {
+      if (
+        !Number.isFinite(missedGains) ||
+        missedGains <= 0 ||
+        !Number.isFinite(estimatedPeakMarketCap) ||
+        estimatedPeakMarketCap <= 0
+      ) {
         continue;
       }
 
@@ -210,8 +242,8 @@ export async function POST(request: Request) {
         topJeet = {
           symbol: trade.tokenSymbol,
           missedGains,
-          sellPrice: trade.averageSellPrice,
-          peakPrice
+          sellMarketCap: trade.avgSellMarketCapUsd,
+          peakMarketCap: estimatedPeakMarketCap
         };
       }
     } catch (error) {
@@ -219,7 +251,7 @@ export async function POST(request: Request) {
     }
 
     if (index < normalizedTrades.length - 1 && !rateLimited) {
-      await delay(RATE_LIMIT_DELAY_MS);
+      await delay(BETWEEN_TOKEN_DELAY_MS);
     }
   }
 

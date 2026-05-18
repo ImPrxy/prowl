@@ -21,6 +21,7 @@ type TokenStats = {
   token_symbol?: unknown;
   token_address?: unknown;
   average_sell_price?: unknown;
+  avg_sell_market_cap_usd?: unknown;
   total_sell_amount?: unknown;
   last_trade?: unknown;
   total_buy_usd?: unknown;
@@ -41,8 +42,8 @@ type PaperHandsData = {
   topJeet: {
     symbol: string;
     missedGains: number;
-    sellPrice: number;
-    peakPrice: number;
+    sellMarketCap: number;
+    peakMarketCap: number;
   } | null;
   rateLimited: boolean;
 };
@@ -203,19 +204,16 @@ function formatDollars(value: number) {
   return `$${Math.round(value).toLocaleString("en")}`;
 }
 
-function formatTokenPrice(value: number) {
-  if (value < 0.01) {
-    return `$${value.toFixed(6)}`;
+function formatMC(value: number) {
+  if (value >= 1_000_000) {
+    return `$${(value / 1_000_000).toFixed(1)}M`;
   }
 
-  if (value < 1) {
-    return `$${value.toFixed(4)}`;
+  if (value >= 1_000) {
+    return `$${(value / 1_000).toFixed(0)}k`;
   }
 
-  return `$${value.toLocaleString("en", {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 2
-  })}`;
+  return `$${value.toFixed(0)}`;
 }
 
 function buildPaperHandsInsight(data: PaperHandsData): Insight | null {
@@ -234,9 +232,9 @@ function buildPaperHandsInsight(data: PaperHandsData): Insight | null {
     return {
       label: "PAPER HANDS",
       main: `You left an estimated ${formatDollars(missed)} on the table this month`,
-      sub: `Your biggest early exit was ${data.topJeet.symbol} — sold at ${formatTokenPrice(
-        data.topJeet.sellPrice
-      )} per token, it peaked at ${formatTokenPrice(data.topJeet.peakPrice)} after you left${partialNote}`
+      sub: `Your biggest early exit was ${data.topJeet.symbol} — you sold at ${formatMC(
+        data.topJeet.sellMarketCap
+      )} market cap, it ran to ${formatMC(data.topJeet.peakMarketCap)} after you left${partialNote}`
     };
   }
 
@@ -572,7 +570,7 @@ export default function OnboardingPage() {
               (getNumber(b.total_pnl_usd) ?? 0) -
               (getNumber(a.total_pnl_usd) ?? 0)
           )
-          .slice(0, 50)
+          .slice(0, 30)
           .map((token) => ({
             token_address:
               typeof token.token_address === "string"
@@ -583,6 +581,8 @@ export default function OnboardingPage() {
                 ? token.token_symbol
                 : "",
             average_sell_price: getNumber(token.average_sell_price) ?? 0,
+            avg_sell_market_cap_usd:
+              getNumber(token.avg_sell_market_cap_usd) ?? 0,
             total_sell_amount: getNumber(token.total_sell_amount) ?? 0,
             last_trade: getNumber(token.last_trade) ?? 0,
             total_pnl_usd: getNumber(token.total_pnl_usd) ?? 0
@@ -591,6 +591,7 @@ export default function OnboardingPage() {
             (trade) =>
               trade.token_address &&
               trade.average_sell_price > 0 &&
+              trade.avg_sell_market_cap_usd > 0 &&
               trade.total_sell_amount > 0 &&
               trade.last_trade > 0
           );
