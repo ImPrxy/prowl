@@ -2,14 +2,7 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter } from "next/navigation";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState
-} from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
 
@@ -37,9 +30,15 @@ type TokenStats = {
 };
 
 type Insight = {
+  detail: ReactNode;
+  iconBgColor: string;
+  iconClass: string;
+  iconColor: string;
   label: string;
-  main: string;
+  statColor?: string;
+  statNumber: ReactNode;
   sub: string;
+  title: string;
 };
 
 type PaperHandsData = {
@@ -82,14 +81,11 @@ type PaperHandsTradeResult = {
 
 const LOADING_LINES = [
   "Reading your last 30 days...",
-  "Analysing your full trade history...",
-  "Tracking where your winners went after you sold...",
-  "Identifying your patterns...",
+  "Analysing your patterns...",
+  "Tracking where your winners went...",
   "Almost ready..."
 ];
-const LOADING_LINE_DURATION_MS = 1_800;
-const INSIGHT_REVEAL_DELAY_MS = 2_000;
-const TRADER_STYLE_REVEAL_DELAY_MS = 2_000;
+const LOADING_LINE_DURATION_MS = 2_000;
 const MIN_BUCKET_SAMPLE_SIZE = 5;
 const COINGECKO_ONCHAIN_BASE =
   "https://pro-api.coingecko.com/api/v3/onchain/networks/solana";
@@ -244,10 +240,6 @@ function formatCurrencyAmount(value: number) {
   });
 }
 
-function formatMinutes(seconds: number | null) {
-  return seconds === null ? "—" : `${(seconds / 60).toFixed(1)}m`;
-}
-
 function formatMarketCap(value: number) {
   if (value >= 1_000_000) {
     return `$${(value / 1_000_000).toFixed(1)}M`;
@@ -299,20 +291,24 @@ function buildPaperHandsInsight(data: PaperHandsData): Insight | null {
       : "";
 
   if (missed >= 100 && data.topJeet) {
-    return {
-      label: "PAPER HANDS",
-      main: `You left an estimated ${formatDollars(missed)} on the table this month`,
-      sub: `Biggest miss: ${data.topJeet.symbol} · ${formatMC(
+    return createInsight(
+      "PAPER HANDS",
+      formatDollars(missed),
+      `You left an estimated ${formatDollars(missed)} on the table this month`,
+      `Biggest miss: ${data.topJeet.symbol} · ${formatMC(
         data.topJeet.sellMarketCap
-      )} → ${formatMC(data.topJeet.peakMarketCap)}${partialNote}`
-    };
+      )} → ${formatMC(data.topJeet.peakMarketCap)}${partialNote}`,
+      "#22c55e"
+    );
   }
 
-  return {
-    label: "PAPER HANDS",
-    main: "You captured most of the upside on your winners this month",
-    sub: `Estimated ${formatDollars(missed)} left on the table — relatively disciplined exits${partialNote}`
-  };
+  return createInsight(
+    "PAPER HANDS",
+    formatDollars(missed),
+    "You captured most of the upside on your winners this month",
+    `Estimated ${formatDollars(missed)} left on the table — relatively disciplined exits${partialNote}`,
+    "#22c55e"
+  );
 }
 
 function getWalletAddress(publicKey?: { toBase58: () => string } | null) {
@@ -331,161 +327,112 @@ function getWalletAddress(publicKey?: { toBase58: () => string } | null) {
   return phantomAddress ?? localStorage.getItem("prowl.walletAddress") ?? "";
 }
 
-function highlightFirstMatch(
-  text: string,
-  pattern: RegExp,
-  style: CSSProperties
-): ReactNode {
-  const match = text.match(pattern);
-
-  if (!match || match.index === undefined) {
-    return text;
+const STAT_CARD_META: Record<
+  string,
+  {
+    iconBgColor: string;
+    iconClass: string;
+    iconColor: string;
+    title: string;
   }
+> = {
+  "HOW YOU HOLD": {
+    iconBgColor: "rgba(251,146,60,0.1)",
+    iconClass: "ti-clock",
+    iconColor: "#fb923c",
+    title: "Hold Rate"
+  },
+  "PANIC SELLING": {
+    iconBgColor: "rgba(239,68,68,0.1)",
+    iconClass: "ti-run",
+    iconColor: "#ef4444",
+    title: "Panic Sells"
+  },
+  "PAPER HANDS": {
+    iconBgColor: "rgba(239,68,68,0.1)",
+    iconClass: "ti-hand-stop",
+    iconColor: "#ef4444",
+    title: "Paper Hands"
+  },
+  "REVENGE TRADING": {
+    iconBgColor: "rgba(239,68,68,0.1)",
+    iconClass: "ti-flame",
+    iconColor: "#ef4444",
+    title: "Revenge Trades"
+  },
+  "WHERE YOU ENTER": {
+    iconBgColor: "rgba(99,102,241,0.1)",
+    iconClass: "ti-crosshair",
+    iconColor: "#6366f1",
+    title: "Avg Entry"
+  },
+  "WHERE YOU PERFORM": {
+    iconBgColor: "rgba(251,146,60,0.1)",
+    iconClass: "ti-chart-bar",
+    iconColor: "#fb923c",
+    title: "Performance"
+  },
+  "YOUR EXTREMES": {
+    iconBgColor: "rgba(99,102,241,0.1)",
+    iconClass: "ti-arrows-diff",
+    iconColor: "#6366f1",
+    title: "Extremes"
+  },
+  "YOUR WIN RATE": {
+    iconBgColor: "rgba(34,197,94,0.1)",
+    iconClass: "ti-trending-up",
+    iconColor: "#22c55e",
+    title: "Winrate"
+  }
+};
 
-  const value = match[0];
+function createInsight(
+  label: string,
+  statNumber: ReactNode,
+  detail: ReactNode,
+  sub: string,
+  statColor?: string
+): Insight {
+  const meta = STAT_CARD_META[label];
 
-  return (
-    <>
-      {text.slice(0, match.index)}
-      <span style={style}>{value}</span>
-      {text.slice(match.index + value.length)}
-    </>
-  );
-}
-
-function getInsightTitle(label: string) {
-  const titles: Record<string, string> = {
-    "HOW YOU HOLD": "Hold Rate",
-    "PANIC SELLING": "Panic Sells",
-    "PAPER HANDS": "Paper Hands",
-    "REVENGE TRADING": "Revenge Trades",
-    "WHERE YOU ENTER": "Avg Entry",
-    "WHERE YOU PERFORM": "Performance",
-    "YOUR EXTREMES": "Extremes",
-    "YOUR WIN RATE": "Winrate"
+  return {
+    detail,
+    iconBgColor: meta?.iconBgColor ?? "rgba(19,19,20,0.08)",
+    iconClass: meta?.iconClass ?? "ti-circle",
+    iconColor: meta?.iconColor ?? "#131314",
+    label,
+    statColor,
+    statNumber,
+    sub,
+    title: meta?.title ?? label
   };
-
-  return titles[label] ?? label;
 }
 
-function getInsightIconClass(label: string) {
-  const icons: Record<string, string> = {
-    "HOW YOU HOLD": "ti-clock",
-    "PANIC SELLING": "ti-run",
-    "PAPER HANDS": "ti-hand-stop",
-    "REVENGE TRADING": "ti-flame",
-    "WHERE YOU ENTER": "ti-crosshair",
-    "WHERE YOU PERFORM": "ti-chart-bar",
-    "YOUR EXTREMES": "ti-arrows-diff",
-    "YOUR WIN RATE": "ti-trophy"
-  };
+function formatDurationCompact(seconds: number | null) {
+  if (seconds === null) {
+    return "—";
+  }
 
-  return icons[label] ?? "ti-circle";
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = Math.round(seconds % 60);
+
+  return `${minutes}m ${remainingSeconds}s`;
 }
 
-function getInsightAccentClass(label: string) {
-  if (
-    label === "PAPER HANDS" ||
-    label === "PANIC SELLING" ||
-    label === "REVENGE TRADING"
-  ) {
-    return "warning";
+function getPerformanceLabel(winRate: number) {
+  if (winRate > 50) {
+    return "Above Average";
   }
 
-  if (label === "YOUR EXTREMES") {
-    return "positive";
+  if (winRate >= 30) {
+    return "Average";
   }
 
-  return "neutral";
-}
-
-function renderInsightMain(insight: Insight): ReactNode {
-  if (insight.label === "PAPER HANDS") {
-    return highlightFirstMatch(insight.main, /\$[\d,.]+[kKmM]?/, {
-      color: "#22c55e"
-    });
-  }
-
-  if (insight.label === "YOUR WIN RATE") {
-    const winCount = insight.main.match(/(?<=You win )\d+(?= in every 10 trades)/)?.[0];
-
-    if (!winCount) {
-      return insight.main;
-    }
-
-    return (
-      <>
-        <span
-          style={{
-            color: "#131314",
-            fontFamily: "Georgia, serif",
-            fontSize: 28,
-            fontWeight: 400
-          }}
-        >
-          {winCount}
-        </span>
-        /10 trades profitable
-      </>
-    );
-  }
-
-  if (insight.label === "PANIC SELLING") {
-    const percentage = insight.main.match(/[\d.]+%/);
-    const value = percentage ? Number.parseFloat(percentage[0]) : null;
-
-    if (value === null || Number.isNaN(value)) {
-      return insight.main;
-    }
-
-    const color = value > 30 ? "#ef4444" : value < 20 ? "#22c55e" : undefined;
-    return color
-      ? highlightFirstMatch(insight.main, /[\d.]+%/, { color })
-      : insight.main;
-  }
-
-  if (insight.label === "REVENGE TRADING") {
-    const percentage = insight.main.match(/[\d.]+%/);
-    const value = percentage ? Number.parseFloat(percentage[0]) : null;
-
-    if (value === null || Number.isNaN(value) || value <= 25) {
-      return insight.main;
-    }
-
-    return highlightFirstMatch(insight.main, /[\d.]+%/, { color: "#ef4444" });
-  }
-
-  if (insight.label === "YOUR EXTREMES") {
-    const [, bestTrade, worstTrade] =
-      insight.main.match(/^Best trade: (.+?) · Worst trade: (.+)$/) ?? [];
-
-    if (!bestTrade || !worstTrade) {
-      return insight.main;
-    }
-
-    return (
-      <>
-        <span style={{ display: "block" }}>
-          Best trade: <span style={{ color: "#22c55e" }}>{bestTrade}</span>
-        </span>
-        <span style={{ display: "block" }}>
-          Worst trade:{" "}
-          {worstTrade.startsWith("-") ? (
-            <span style={{ color: "#ef4444" }}>{worstTrade}</span>
-          ) : (
-            worstTrade
-          )}
-        </span>
-      </>
-    );
-  }
-
-  return insight.main;
+  return "Below Average";
 }
 
 function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   const tokensTradedTotal = getNumber(totalStats.tokens_traded) ?? tokenData.length;
-  const hasEnoughData = (minimum: number) => tokensTradedTotal >= minimum;
   const winners = tokenData.filter(
     (token) => getPnlUsd(token) > 0 && getHoldTimeSeconds(token) > 0
   );
@@ -505,7 +452,6 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   const losingPnlValues = pnlValues.filter((pnl) => pnl < 0);
   const perTokenWinRate =
     pnlValues.length === 0 ? 0 : (winningPnlValues.length / pnlValues.length) * 100;
-  const winsPerTen = Math.round(perTokenWinRate / 10);
   const biggestWin =
     winningPnlValues.length > 0 ? Math.max(...winningPnlValues) : 0;
   const biggestLoss =
@@ -602,36 +548,30 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
             sortedEntryMarketCaps[sortedEntryMarketCaps.length / 2]) /
           2
         : sortedEntryMarketCaps[Math.floor(sortedEntryMarketCaps.length / 2)];
-  const entryInsight =
+  const entryStatNumber =
+    medianEntryMarketCap === null ? "—" : formatMarketCap(medianEntryMarketCap);
+  const entryDetail =
     medianEntryMarketCap === null
-      ? {
-          label: "WHERE YOU ENTER",
-          main: "Not enough data yet",
-          sub: "Prowl needs market cap data before it can judge your entries."
-        }
+      ? "Prowl needs market cap data before it can judge your entries."
       : medianEntryMarketCap < 50_000
-        ? {
-            label: "WHERE YOU ENTER",
-            main: `You hunt early — average entry at ${formatMarketCap(
-              medianEntryMarketCap
-            )} market cap`,
-            sub: "High risk, high reward. You like finding things before they move."
-          }
+        ? `You hunt early — average entry at ${formatMarketCap(
+            medianEntryMarketCap
+          )} market cap`
         : medianEntryMarketCap <= 500_000
-          ? {
-              label: "WHERE YOU ENTER",
-              main: `You enter at mid-cap — average ${formatMarketCap(
-                medianEntryMarketCap
-              )} market cap`,
-              sub: "Balanced risk. You wait for some confirmation before entering."
-            }
-          : {
-              label: "WHERE YOU ENTER",
-              main: `You buy late — average entry at ${formatMarketCap(
-                medianEntryMarketCap
-              )} market cap`,
-              sub: "You prefer safety over upside. Earlier entries could improve your ROI."
-            };
+          ? `You enter at mid-cap — average ${formatMarketCap(
+              medianEntryMarketCap
+            )} market cap`
+          : `You buy late — average entry at ${formatMarketCap(
+              medianEntryMarketCap
+            )} market cap`;
+  const entrySubtext =
+    medianEntryMarketCap === null
+      ? "Come back once your entries have market cap data."
+      : medianEntryMarketCap < 50_000
+        ? "High risk, high reward. You like finding things before they move."
+        : medianEntryMarketCap <= 500_000
+          ? "Balanced risk. You wait for some confirmation before entering."
+          : "You prefer safety over upside. Earlier entries could improve your ROI.";
   const chronological = [...tokenData].sort(
     (a, b) => getTradeRecency(a) - getTradeRecency(b)
   );
@@ -654,86 +594,96 @@ function buildInsights(totalStats: TotalStats, tokenData: TokenStats[]) {
   const revengeRate =
     eligibleSequences > 0 ? ((revengeCount / eligibleSequences) * 100).toFixed(1) : "0";
   const hasRevengeTradingTendency = Number.parseFloat(revengeRate) > 25;
+  const winRateText = `${perTokenWinRate.toFixed(1)}%`;
+  const winRateColor =
+    perTokenWinRate > 50 ? "#22c55e" : perTokenWinRate < 30 ? "#ef4444" : undefined;
+  const winnerHold = formatDurationCompact(avgWinnerHoldTime);
+  const loserHold = formatDurationCompact(avgLoserHoldTime);
+  const bestBucketWinRate = bestBucket
+    ? Number.parseFloat(bestBucket.stats.winRate)
+    : 0;
+  const performanceStat = bestBucket
+    ? getPerformanceLabel(bestBucketWinRate)
+    : "Not Enough Data";
+  const performanceDetail = bestBucket
+    ? `Your win rate is highest on ${bestBucket.label} positions`
+    : "Prowl needs more position size data to compare buckets";
+  const performanceSubtext =
+    bestBucket && worstBucket
+      ? `${bestBucket.stats.winRate}% win rate on ${bestBucket.label} entries vs ${worstBucket.stats.winRate}% on ${worstBucket.label} ones`
+      : bestBucket
+        ? `${bestBucket.stats.winRate}% win rate when you size ${bestBucket.range}`
+        : "Trade more positions to unlock this pattern.";
+  const panicRateText = `${panicSellRate.toFixed(1)}%`;
+  const revengeRateValue = Number.parseFloat(revengeRate);
+  const biggestWinText = `+$${formatCurrencyAmount(Math.max(0, biggestWin))}`;
+  const biggestLossText =
+    biggestLoss === null ? "No losses" : `-$${formatCurrencyAmount(biggestLoss)}`;
 
   return [
-    {
-      label: "YOUR WIN RATE",
-      main: `You win ${winsPerTen} in every 10 trades`,
-      sub: `Across ${tokenData.length.toLocaleString(
+    createInsight(
+      "YOUR WIN RATE",
+      winRateText,
+      `${winningPnlValues.length} / ${pnlValues.length} trades profitable`,
+      `Across ${tokensTradedTotal.toLocaleString(
         "en"
-      )} tokens in the last 30 days${
-        tokenData.length < 20
-          ? " — early data, patterns will sharpen over time"
-          : ""
-      }`
-    },
-    hasEnoughData(10)
-      ? {
-          label: "HOW YOU HOLD",
-          main:
-            losers.length === 0
-              ? `You hold your winners for ${formatMinutes(avgWinnerHoldTime)}`
-              : `You hold winners for ${formatMinutes(
-                  avgWinnerHoldTime
-                )} and cut losers at ${formatMinutes(avgLoserHoldTime)}`,
-          sub:
-            losers.length === 0
-              ? "No losing trades to compare against yet — come back as your history grows"
-              : avgWinnerHoldTime !== null &&
-                  avgLoserHoldTime !== null &&
-                  avgWinnerHoldTime < avgLoserHoldTime
-              ? "You're cutting winners early and holding losers too long"
-              : "You're letting winners run — that's disciplined"
-        }
-      : null,
-    hasEnoughData(15) && bestBucket
-      ? {
-          label: "WHERE YOU PERFORM",
-          main: `Your win rate is highest on ${bestBucket.label} positions`,
-          sub: worstBucket
-            ? `${bestBucket.stats.winRate}% win rate on ${bestBucket.label} entries vs ${worstBucket.stats.winRate}% on ${worstBucket.label} ones`
-            : `${bestBucket.stats.winRate}% win rate when you size ${bestBucket.range}`
-        }
-      : null,
-    entryInsight,
-    hasEnoughData(10) && losingPnlValues.length > 0
-      ? {
-          label: "PANIC SELLING",
-          main:
-            panicSellRate > 20
-              ? `${panicSellRate.toFixed(
-                  1
-                )}% of your losses are closed in under 60 seconds`
-              : `You rarely panic sell — only ${panicSellRate.toFixed(
-                  1
-                )}% of losses`,
-          sub:
-            panicSellRate > 20
-              ? "(based on single-entry trades only)"
-              : "Good. Patience is an edge. (based on single-entry trades)"
-        }
-      : null,
-    hasEnoughData(15) && eligibleSequences >= 5
-      ? {
-          label: "REVENGE TRADING",
-          main: hasRevengeTradingTendency
-            ? `You sized up significantly after losses ${revengeRate}% of the time`
-            : "Your position sizing stays controlled after losses",
-          sub: `${revengeCount} times out of ${eligibleSequences} losses, your next trade was 50%+ larger`
-        }
-      : null,
-    {
-      label: "YOUR EXTREMES",
-      main: `Best trade: +$${formatCurrencyAmount(
-        Math.max(0, biggestWin)
-      )} · Worst trade: ${
-        biggestLoss === null
-          ? "No losses on record"
-          : `-$${formatCurrencyAmount(biggestLoss)}`
-      }`,
-      sub: "This is your range. The goal is to make the left number happen more."
-    }
-  ].filter((insight): insight is Insight => Boolean(insight));
+      )} tokens in the last 30 days`,
+      winRateColor
+    ),
+    createInsight(
+      "HOW YOU HOLD",
+      winnerHold,
+      losers.length === 0
+        ? `You hold winners for ${winnerHold}`
+        : `You hold winners for ${winnerHold} and cut losers at ${loserHold}`,
+      losers.length === 0
+        ? "No losing trades to compare against yet — come back as your history grows"
+        : avgWinnerHoldTime !== null &&
+            avgLoserHoldTime !== null &&
+            avgWinnerHoldTime < avgLoserHoldTime
+          ? "You're cutting winners early and holding losers too long"
+          : "You're letting winners run — that's disciplined"
+    ),
+    createInsight(
+      "WHERE YOU PERFORM",
+      performanceStat,
+      performanceDetail,
+      performanceSubtext
+    ),
+    createInsight("WHERE YOU ENTER", entryStatNumber, entryDetail, entrySubtext),
+    createInsight(
+      "PANIC SELLING",
+      panicRateText,
+      `${panicRateText} of your losses are closed in under 60 seconds`,
+      "Based on single-entry trades only",
+      panicSellRate > 30 ? "#ef4444" : undefined
+    ),
+    createInsight(
+      "REVENGE TRADING",
+      `${revengeRate}%`,
+      hasRevengeTradingTendency
+        ? `You sized up significantly after losses ${revengeRate}% of the time`
+        : "Your position sizing stays controlled after losses",
+      `${revengeCount} times out of ${eligibleSequences} losses, your next trade was 50%+ larger`,
+      revengeRateValue > 25 ? "#ef4444" : undefined
+    ),
+    createInsight(
+      "YOUR EXTREMES",
+      <>
+        <span className="positiveStat">{biggestWinText}</span>
+        <span className="negativeStat">{biggestLossText}</span>
+      </>,
+      <>
+        Best trade: <span className="positiveStat">{biggestWinText}</span> · Worst trade:{" "}
+        {biggestLoss === null ? (
+          biggestLossText
+        ) : (
+          <span className="negativeStat">{biggestLossText}</span>
+        )}
+      </>,
+      "This is your range. The goal is to make the left number happen more."
+    )
+  ];
 }
 
 export default function OnboardingPage() {
@@ -746,40 +696,23 @@ export default function OnboardingPage() {
   );
 
   const [isLoading, setIsLoading] = useState(true);
-  const [loadingLineIndex, setLoadingLineIndex] = useState(0);
   const [loadingMessage, setLoadingMessage] = useState(LOADING_LINES[0]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [selectionMessage, setSelectionMessage] = useState("");
-
-  // Card reveal animation state
-  const [activeCardIndex, setActiveCardIndex] = useState<number | null>(null);
-  const [flyingStyle, setFlyingStyle] = useState<CSSProperties>({});
-  const [landedIndices, setLandedIndices] = useState<number[]>([]);
-  const [pulseSet, setPulseSet] = useState<Set<number>>(new Set());
-  const [showTraderSelection, setShowTraderSelection] = useState(false);
-
   const [selectedStyle, setSelectedStyle] = useState<TraderStyle>();
   const [isSaving, setIsSaving] = useState(false);
-
-  const gridCellRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const isCancelledRef = useRef(false);
 
   // Cycle loading messages while fetching
   useEffect(() => {
     if (!isLoading) return;
 
-    const id = window.setInterval(
-      () => {
-        setLoadingLineIndex((i) => {
-          const nextIndex = (i + 1) % LOADING_LINES.length;
-          setLoadingMessage((message) =>
-            LOADING_LINES.includes(message) ? LOADING_LINES[nextIndex] : message
-          );
-          return nextIndex;
-        });
-      },
-      LOADING_LINE_DURATION_MS
-    );
+    let lineIndex = 0;
+    const id = window.setInterval(() => {
+      lineIndex = (lineIndex + 1) % LOADING_LINES.length;
+      setLoadingMessage((message) =>
+        LOADING_LINES.includes(message) ? LOADING_LINES[lineIndex] : message
+      );
+    }, LOADING_LINE_DURATION_MS);
 
     return () => window.clearInterval(id);
   }, [isLoading]);
@@ -790,7 +723,6 @@ export default function OnboardingPage() {
       setSelectionMessage(
         "We couldn't read your full history yet — connect again later for deeper insights."
       );
-      setShowTraderSelection(true);
       setIsLoading(false);
       return;
     }
@@ -1080,9 +1012,7 @@ export default function OnboardingPage() {
     const fetchOnboardingData = async () => {
       try {
         setIsLoading(true);
-        setLoadingLineIndex(0);
         setLoadingMessage("Reading your last 30 days...");
-        setShowTraderSelection(false);
         setSelectionMessage("");
 
         const pnlUrl = new URL("/api/wallet/pnl", window.location.origin);
@@ -1166,7 +1096,6 @@ export default function OnboardingPage() {
           setSelectionMessage(
             "Looks like this wallet is new to trading. Your owl will start learning as you trade."
           );
-          setShowTraderSelection(true);
           return;
         }
 
@@ -1175,7 +1104,6 @@ export default function OnboardingPage() {
           setSelectionMessage(
             "We couldn't read your full history yet — connect again later for deeper insights."
           );
-          setShowTraderSelection(true);
           return;
         }
 
@@ -1201,6 +1129,25 @@ export default function OnboardingPage() {
           } else {
             finalInsights = [...baseInsights, paperHandsInsight];
           }
+        } else {
+          const whereEnterIndex = baseInsights.findIndex(
+            (insight) => insight.label === "WHERE YOU ENTER"
+          );
+          const fallbackPaperHandsInsight = createInsight(
+            "PAPER HANDS",
+            "$0",
+            "No early-exit upside detected yet",
+            "Biggest miss will appear once Prowl finds one.",
+            "#22c55e"
+          );
+
+          finalInsights = [...baseInsights];
+
+          if (whereEnterIndex !== -1) {
+            finalInsights.splice(whereEnterIndex + 1, 0, fallbackPaperHandsInsight);
+          } else {
+            finalInsights.push(fallbackPaperHandsInsight);
+          }
         }
 
         setInsights(finalInsights);
@@ -1215,7 +1162,6 @@ export default function OnboardingPage() {
         setSelectionMessage(
           "We couldn't read your full history yet — connect again later for deeper insights."
         );
-        setShowTraderSelection(true);
       }
     };
 
@@ -1223,96 +1169,6 @@ export default function OnboardingPage() {
 
     return () => controller.abort();
   }, [walletAddress]);
-
-  // Sequential card reveal — runs once when all data is ready
-  useEffect(() => {
-    if (isLoading || insights.length === 0) return;
-
-    isCancelledRef.current = false;
-
-    const runReveal = async () => {
-      const alreadyLanded: number[] = [];
-
-      for (let i = 0; i < insights.length; i++) {
-        if (isCancelledRef.current) return;
-
-        // Place card at viewport center, start invisible
-        setActiveCardIndex(i);
-        setFlyingStyle({
-          opacity: 0,
-          transform: "translate(-50%, -50%) scale(1.71)",
-          transition: "none"
-        });
-
-        // One frame then animate in
-        await delay(16);
-        if (isCancelledRef.current) return;
-
-        setFlyingStyle({
-          opacity: 1,
-          transform: "translate(-50%, -50%) scale(1.8)",
-          transition: "opacity 400ms ease, transform 400ms ease"
-        });
-
-        // Hold on center stage (enter animation + hold)
-        await delay(400 + 2000);
-        if (isCancelledRef.current) return;
-
-        // Compute delta from viewport center to grid cell center
-        const cell = gridCellRefs.current[i];
-        let dx = 0;
-        let dy = 0;
-
-        if (cell) {
-          const r = cell.getBoundingClientRect();
-          dx = r.left + r.width / 2 - window.innerWidth / 2;
-          dy = r.top + r.height / 2 - window.innerHeight / 2;
-        }
-
-        // Fly to grid position
-        setFlyingStyle({
-          opacity: 0,
-          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1)`,
-          transition:
-            "opacity 600ms cubic-bezier(0.4, 0, 0.2, 1), transform 600ms cubic-bezier(0.4, 0, 0.2, 1)"
-        });
-
-        await delay(600);
-        if (isCancelledRef.current) return;
-
-        // Land: reveal the grid cell, pulse previously landed cards
-        if (alreadyLanded.length > 0) {
-          setPulseSet(new Set(alreadyLanded));
-        }
-
-        setLandedIndices((prev) => [...prev, i]);
-        setActiveCardIndex(null);
-        alreadyLanded.push(i);
-
-        // Clear pulse after it plays
-        await delay(300);
-        if (isCancelledRef.current) return;
-        setPulseSet(new Set());
-
-        // Brief pause before next card enters
-        await delay(300);
-        if (isCancelledRef.current) return;
-      }
-
-      // All cards landed — show trader style selection
-      await delay(800);
-
-      if (!isCancelledRef.current) {
-        setShowTraderSelection(true);
-      }
-    };
-
-    runReveal();
-
-    return () => {
-      isCancelledRef.current = true;
-    };
-  }, [isLoading, insights]);
 
   const saveTraderStyle = async () => {
     if (!selectedStyle || !walletAddress) return;
@@ -1339,118 +1195,128 @@ export default function OnboardingPage() {
     }
   };
 
-  const activeInsight =
-    activeCardIndex !== null ? (insights[activeCardIndex] ?? null) : null;
-
   return (
     <main className="onboardingPage">
-      <div className="onboardingPanel">
-        <img
-          alt="Prowl owl"
-          className="onboardingOwl"
-          height="80"
-          src="/ProwlLogoTRANSPARENT.png"
-          width="80"
-        />
-
-        {isLoading ? (
+      {isLoading ? (
+        <section className="onboardingLoadingScreen" aria-label="Loading analysis">
+          <img
+            alt="Prowl owl"
+            className="onboardingOwl"
+            height="80"
+            src="/ProwlLogoTRANSPARENT.png"
+            width="80"
+          />
           <p className="onboardingLoadingText" key={loadingMessage}>
             {loadingMessage}
           </p>
-        ) : null}
+        </section>
+      ) : (
+        <section className="onboardingContent" aria-label="Prowl onboarding analysis">
+          {selectionMessage ? (
+            <p className="onboardingMessage">{selectionMessage}</p>
+          ) : null}
 
-        {!isLoading && selectionMessage ? (
-          <p className="onboardingMessage">{selectionMessage}</p>
-        ) : null}
-
-        {/* Insight grid — always rendered once data is ready, cells fade in as cards land */}
-        {!isLoading && insights.length > 0 ? (
-          <div className="onboardingGrid">
-            {insights.map((insight, i) => (
-              <div
-                className={[
-                  "onboardingGridCell",
-                  getInsightAccentClass(insight.label),
-                  landedIndices.includes(i) ? "landed" : "",
-                  pulseSet.has(i) ? "pulsing" : ""
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                key={insight.label}
-                ref={(el) => {
-                  gridCellRefs.current[i] = el;
-                }}
-              >
-                <div
-                  style={{
-                    alignItems: "flex-start",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    marginBottom: "12px"
-                  }}
-                >
-                  <span
-                    style={{
-                      color: "#131314",
-                      fontFamily: "Georgia, serif",
-                      fontSize: "32px",
-                      lineHeight: 1.1
-                    }}
+          {insights.length > 0 ? (
+            <div className="statsGrid">
+              {insights.slice(0, 6).map((insight) => (
+                <article className="statCard" key={insight.label}>
+                  <div className="cardHeader">
+                    <div
+                      className="iconContainer"
+                      style={{ background: insight.iconBgColor }}
+                    >
+                      <i
+                        aria-hidden="true"
+                        className={`ti ${insight.iconClass}`}
+                        style={{ color: insight.iconColor }}
+                      />
+                    </div>
+                    <span className="cardTitle">{insight.title}</span>
+                    <i aria-hidden="true" className="ti ti-info-circle cardInfo" />
+                  </div>
+                  <div
+                    className="statNumber"
+                    style={insight.statColor ? { color: insight.statColor } : undefined}
                   >
-                    {getInsightTitle(insight.label)}
-                  </span>
-                  <i
-                    aria-hidden="true"
-                    className={`ti ${getInsightIconClass(insight.label)} onboardingCardIcon`}
-                    style={{
-                      color: "rgba(19,19,20,0.2)",
-                      flexShrink: 0,
-                      fontSize: "20px",
-                      marginLeft: "8px",
-                      marginTop: "6px"
-                    }}
-                  />
-                </div>
-                <div
-                  style={{
-                    borderTop: "0.5px solid rgba(19,19,20,0.08)",
-                    marginBottom: "8px",
-                    paddingTop: "10px"
-                  }}
-                />
-                <p className="onboardingCardMain">{renderInsightMain(insight)}</p>
-                <p className="onboardingCardSub">{insight.sub}</p>
+                    {insight.statNumber}
+                  </div>
+                  <div className="statDetail">{insight.detail}</div>
+                  <div className="statSubtext">{insight.sub}</div>
+                </article>
+              ))}
+
+              <div className="lastRow">
+                {insights.slice(6, 8).map((insight) => (
+                  <article className="statCard" key={insight.label}>
+                    <div className="cardHeader">
+                      <div
+                        className="iconContainer"
+                        style={{ background: insight.iconBgColor }}
+                      >
+                        <i
+                          aria-hidden="true"
+                          className={`ti ${insight.iconClass}`}
+                          style={{ color: insight.iconColor }}
+                        />
+                      </div>
+                      <span className="cardTitle">{insight.title}</span>
+                      <i aria-hidden="true" className="ti ti-info-circle cardInfo" />
+                    </div>
+                    <div
+                      className="statNumber"
+                      style={
+                        insight.statColor ? { color: insight.statColor } : undefined
+                      }
+                    >
+                      {insight.statNumber}
+                    </div>
+                    <div className="statDetail">{insight.detail}</div>
+                    <div className="statSubtext">{insight.sub}</div>
+                  </article>
+                ))}
               </div>
-            ))}
-          </div>
-        ) : null}
+            </div>
+          ) : null}
 
-        {showTraderSelection ? (
-          <section className="traderStyleSection" aria-label="Trader style">
-            <h1>What kind of trader do you want to be?</h1>
-            <p>This shapes how your owl coaches you.</p>
+          <section className="traderSection" aria-label="Trader style">
+            <h2 className="traderHeading">What kind of trader do you want to be?</h2>
+            <p className="traderSub">This shapes how your owl coaches you.</p>
 
-            <div className="traderStyleGrid">
+            <div className="traderCards">
               {TRADER_STYLES.map((style) => (
-                <button
+                <div
                   className={
                     selectedStyle === style.id
-                      ? "traderStyleCard selected"
-                      : "traderStyleCard"
+                      ? "traderCard selected"
+                      : "traderCard"
                   }
                   key={style.id}
                   onClick={() => setSelectedStyle(style.id)}
-                  type="button"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      setSelectedStyle(style.id);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
                 >
-                  <span>{style.title}</span>
-                  <small>{style.description}</small>
-                </button>
+                  <img
+                    alt={style.title}
+                    className="traderImage"
+                    src={`/trader-styles/${style.id}.png`}
+                  />
+                  <h3 className="traderTitle">{style.title}</h3>
+                  <p className="traderDesc">{style.description}</p>
+                  <button className="selectBtn" type="button">
+                    Select
+                  </button>
+                </div>
               ))}
             </div>
 
             {selectedStyle ? (
               <button
-                className="onboardingEnterButton"
+                className="enterProwlBtn"
                 disabled={isSaving}
                 onClick={saveTraderStyle}
                 type="button"
@@ -1459,60 +1325,8 @@ export default function OnboardingPage() {
               </button>
             ) : null}
           </section>
-        ) : null}
-      </div>
-
-      {/* Flying card — position: fixed, center stage during reveal */}
-      {activeInsight !== null ? (
-        <div
-          className={`onboardingFlyingCard ${getInsightAccentClass(
-            activeInsight.label
-          )}`}
-          style={flyingStyle}
-        >
-          <div
-            style={{
-              alignItems: "flex-start",
-              display: "flex",
-              justifyContent: "space-between",
-              marginBottom: "12px"
-            }}
-          >
-            <span
-              style={{
-                color: "#131314",
-                fontFamily: "Georgia, serif",
-                fontSize: "32px",
-                lineHeight: 1.1
-              }}
-            >
-              {getInsightTitle(activeInsight.label)}
-            </span>
-            <i
-              aria-hidden="true"
-              className={`ti ${getInsightIconClass(
-                activeInsight.label
-              )} onboardingCardIcon`}
-              style={{
-                color: "rgba(19,19,20,0.2)",
-                flexShrink: 0,
-                fontSize: "20px",
-                marginLeft: "8px",
-                marginTop: "6px"
-              }}
-            />
-          </div>
-          <div
-            style={{
-              borderTop: "0.5px solid rgba(19,19,20,0.08)",
-              marginBottom: "8px",
-              paddingTop: "10px"
-            }}
-          />
-          <p className="onboardingCardMain">{renderInsightMain(activeInsight)}</p>
-          <p className="onboardingCardSub">{activeInsight.sub}</p>
-        </div>
-      ) : null}
+        </section>
+      )}
     </main>
   );
 }
