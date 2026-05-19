@@ -931,7 +931,7 @@ export default function TrenchPage() {
     }
 
     const fetchCurrentSessionTrades = async () => {
-      let query = supabase
+      const { data, error } = await supabase
         .from("live_trades")
         .select(
           "wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature,session_id"
@@ -940,22 +940,12 @@ export default function TrenchPage() {
         .order("timestamp", { ascending: false })
         .limit(50);
 
-      if (sessionId) {
-        query = query.eq("session_id", sessionId);
-      }
-
-      const { data, error } = await query;
-
       if (error) {
         console.error("SUPABASE POSITIONS ERROR:", error);
         return;
       }
 
-      const sessionTrades = ((data ?? []) as LiveTradeRow[])
-        .map(parseLiveTrade)
-        .filter((trade) =>
-          sessionId ? true : trade.timestamp >= sessionStartedAt
-        );
+      const sessionTrades = ((data ?? []) as LiveTradeRow[]).map(parseLiveTrade);
 
       setTrades((currentTrades) => {
         const tradesById = new Map(
@@ -1022,22 +1012,20 @@ export default function TrenchPage() {
     const handleNewTrade = (row: LiveTradeRow) => {
       const trade = parseLiveTrade(row);
 
-      if (trade.timestamp < sessionStartedAt) {
-        return;
-      }
+      console.log("Adding trade to feed:", trade);
 
-      setTrades((currentTrades) => {
-        if (currentTrades.some((currentTrade) => currentTrade.id === trade.id)) {
-          return currentTrades;
+      setTrades((prev) => {
+        if (prev.some((t) => t.id === trade.id)) {
+          return prev;
         }
 
-        const warningMessage = getWarningForTrade(trade, currentTrades);
+        const warningMessage = getWarningForTrade(trade, prev);
 
         if (warningMessage) {
           fireOwlWarning(warningMessage);
         }
 
-        return [trade, ...currentTrades].slice(0, 50);
+        return [trade, ...prev].slice(0, 50);
       });
     };
 
