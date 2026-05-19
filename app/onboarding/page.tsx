@@ -3,7 +3,7 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { createSupabaseClient } from "../supabase-client";
+import { supabase } from "../../lib/supabase";
 import { useWalletProfile } from "../wallet-profile-context";
 
 type JsonRecord = Record<string, unknown>;
@@ -1175,7 +1175,6 @@ export default function OnboardingPage() {
     setIsSaving(true);
 
     try {
-      const supabase = createSupabaseClient();
       const { error } = await supabase
         .from("users")
         .update({

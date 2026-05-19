@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
-import { createSupabaseClient } from "../../../supabase-client";
+import { supabase } from "../../../../lib/supabase";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -20,8 +20,6 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-
-  const supabase = createSupabaseClient();
 
   const { data: existing } = await supabase
     .from("prowl_notes")

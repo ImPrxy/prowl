@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createSupabaseClient } from "../../../supabase-client";
+import { supabase } from "../../../../lib/supabase";
 
 export async function POST(request: Request) {
   const { sessionId } = await request.json();
@@ -7,8 +7,6 @@ export async function POST(request: Request) {
   if (!sessionId) {
     return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
   }
-
-  const supabase = createSupabaseClient();
 
   await supabase
     .from("sessions")

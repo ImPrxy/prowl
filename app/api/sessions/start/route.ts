@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createSupabaseClient } from "../../../supabase-client";
+import { supabase } from "../../../../lib/supabase";
 
 export async function POST(request: Request) {
   const { walletAddress } = await request.json();
@@ -10,8 +10,6 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-
-  const supabase = createSupabaseClient();
 
   await supabase
     .from("sessions")

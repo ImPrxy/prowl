@@ -4,7 +4,7 @@ import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { createSupabaseClient } from "./supabase-client";
+import { supabase } from "../lib/supabase";
 import { useWalletProfile } from "./wallet-profile-context";
 
 const PHANTOM_WALLET_NAME = "Phantom";
@@ -119,7 +119,6 @@ export function ConnectPhantomButton({
       setIsSaving(true);
 
       try {
-        const supabase = createSupabaseClient();
         const { error } = await supabase.from("users").upsert(
           {
             wallet_address: walletAddress,

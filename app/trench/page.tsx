@@ -4,8 +4,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Check, Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMultipleTokenPrices } from "../../lib/jupiter";
+import { supabase } from "../../lib/supabase";
 import { ProwlNavbar } from "../prowl-navbar";
-import { createSupabaseClient } from "../supabase-client";
 import { useWalletProfile } from "../wallet-profile-context";
 
 type TradeEntry = {
@@ -406,6 +406,7 @@ export default function TrenchPage() {
   const [activeWarning, setActiveWarning] = useState<OwlWarning>();
   const [isOwlAlerting, setIsOwlAlerting] = useState(false);
   const [isPollingActive, setIsPollingActive] = useState(false);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [watchedWalletAddress, setWatchedWalletAddress] = useState("");
   const [walletDraft, setWalletDraft] = useState("");
   const [isEditingWallet, setIsEditingWallet] = useState(false);
@@ -422,6 +423,8 @@ export default function TrenchPage() {
   const warningTimerRef = useRef<number | undefined>(undefined);
   const patternsRef = useRef<WalletPatterns | undefined>(undefined);
   const historicalTradesRef = useRef<TradeEntry[]>([]);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastTradeTimestampRef = useRef<string>(new Date().toISOString());
 
   const positionSummaries = useMemo(
     () => getTokenPositionSummaries(trades),
@@ -791,8 +794,6 @@ export default function TrenchPage() {
       return;
     }
 
-    const supabase = createSupabaseClient();
-
     void supabase
       .from("sessions")
       .select("id, started_at, status")
@@ -818,8 +819,6 @@ export default function TrenchPage() {
     if (sessionStatus !== "active" || !sessionId) {
       return;
     }
-
-    const supabase = createSupabaseClient();
 
     const interval = window.setInterval(() => {
       void (async () => {
@@ -936,8 +935,6 @@ export default function TrenchPage() {
       return;
     }
 
-    const supabase = createSupabaseClient();
-
     const fetchCurrentSessionTrades = async () => {
       let query = supabase
         .from("live_trades")
@@ -1020,13 +1017,14 @@ export default function TrenchPage() {
   useEffect(() => {
     const walletToWatch = watchedWalletAddress.trim();
     setTrades([]);
+    lastTradeTimestampRef.current = sessionStartedAt.toISOString();
 
     if (!walletToWatch) {
       setIsPollingActive(false);
+      setRealtimeConnected(false);
       return;
     }
 
-    const supabase = createSupabaseClient();
     let subscription: RealtimeChannel | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | undefined;
     let isMounted = true;
@@ -1051,6 +1049,38 @@ export default function TrenchPage() {
 
         return [trade, ...currentTrades].slice(0, 50);
       });
+    };
+
+    const stopPolling = () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+    };
+
+    const startPolling = () => {
+      if (pollIntervalRef.current) {
+        return;
+      }
+
+      pollIntervalRef.current = setInterval(() => {
+        void (async () => {
+          const { data: newTrades } = await supabase
+            .from("live_trades")
+            .select("*")
+            .eq("wallet_address", walletToWatch)
+            .gt("timestamp", lastTradeTimestampRef.current)
+            .order("timestamp", { ascending: true });
+
+          if (newTrades && newTrades.length > 0) {
+            newTrades.forEach((trade) => {
+              handleNewTrade(trade as LiveTradeRow);
+            });
+            lastTradeTimestampRef.current =
+              newTrades[newTrades.length - 1].timestamp;
+          }
+        })();
+      }, 5000);
     };
 
     const connectStream = () => {
@@ -1082,19 +1112,28 @@ export default function TrenchPage() {
           },
           (payload) => {
             console.log("New trade received:", payload.new);
-            handleNewTrade(payload.new as LiveTradeRow);
+            const row = payload.new as LiveTradeRow;
+            handleNewTrade(row);
+            if (row.timestamp) {
+              lastTradeTimestampRef.current = row.timestamp;
+            }
           }
         )
         .subscribe((status, err) => {
           console.log("Realtime status:", status, err);
 
           if (status === "SUBSCRIBED") {
+            setRealtimeConnected(true);
             setIsPollingActive(true);
-          }
-
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            console.error("WALLET STREAM ERROR:", status, err);
-            setIsPollingActive(false);
+            stopPolling();
+          } else if (
+            status === "CLOSED" ||
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT"
+          ) {
+            setRealtimeConnected(false);
+            setIsPollingActive(true);
+            startPolling();
             console.log("Stream error, reconnecting in 3s...");
             reconnectTimeout = setTimeout(connectStream, 3000);
           }
@@ -1114,7 +1153,9 @@ export default function TrenchPage() {
         void supabase.removeChannel(subscription);
       }
 
+      stopPolling();
       setIsPollingActive(false);
+      setRealtimeConnected(false);
     };
   }, [sessionStartedAt, watchedWalletAddress]);
 

@@ -1,5 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { getSupabaseAdmin } from "../../../../lib/supabase";
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
 const MIN_TRADE_SOL_AMOUNT = 0.01;
@@ -76,19 +76,6 @@ type TradeDirectionResult = {
   reason: string;
   tradeType: "BUY" | "SELL";
 };
-
-function getSupabaseServerClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error("Missing Supabase environment variables.");
-  }
-
-  return createClient(supabaseUrl, supabaseKey);
-}
 
 function normalizeTransactions(payload: unknown): HeliusTransaction[] {
   if (Array.isArray(payload)) {
@@ -334,7 +321,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, stored: 0 }, { status: 200 });
   }
 
-  const supabase = getSupabaseServerClient();
+  const supabase = getSupabaseAdmin();
   const sessionIdsToUpdate = new Set<string>();
 
   const rowsWithSessions = await Promise.all(

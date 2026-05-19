@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
-import { createSupabaseClient } from "../../../supabase-client";
+import { supabase } from "../../../../lib/supabase";
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -14,8 +14,6 @@ export async function POST(request: Request) {
   if (!sessionId) {
     return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
   }
-
-  const supabase = createSupabaseClient();
 
   const { data: sessionRecord } = await supabase
     .from("sessions")

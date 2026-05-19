@@ -12,7 +12,7 @@ import {
   YAxis
 } from "recharts";
 import { ProwlNavbar } from "../prowl-navbar";
-import { createSupabaseClient } from "../supabase-client";
+import { supabase } from "../../lib/supabase";
 import { useWalletProfile } from "../wallet-profile-context";
 
 type CleanTrade = {
@@ -257,7 +257,6 @@ function ResetOnboardingButton({ walletAddress }: { walletAddress?: string }) {
       return;
     }
 
-    const supabase = createSupabaseClient();
     const { error: resetError } = await supabase
       .from("users")
       .update({

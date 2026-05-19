@@ -5,7 +5,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { createSupabaseClient } from "./supabase-client";
+import { supabase } from "../lib/supabase";
 import { useWalletProfile } from "./wallet-profile-context";
 
 const TYPEWRITER_WORDS = ["habits.", "mistakes.", "patterns.", "yourself."];
@@ -400,7 +400,6 @@ export function LandingPage() {
       console.log("Connected Phantom wallet public key:", connectedPublicKey);
       setWalletAddress(connectedPublicKey);
 
-      const supabase = createSupabaseClient();
       const { data, error } = await supabase
         .from("users")
         .select("nickname,has_completed_onboarding")
@@ -444,7 +443,6 @@ export function LandingPage() {
     setIsSaving(true);
 
     try {
-      const supabase = createSupabaseClient();
       const { error } = await supabase.from("users").upsert(
         {
           has_completed_onboarding: false,

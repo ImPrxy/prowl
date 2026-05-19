@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createSupabaseClient } from "../../../supabase-client";
+import { supabase } from "../../../../lib/supabase";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -12,8 +12,6 @@ export async function GET(request: Request) {
       { status: 400 }
     );
   }
-
-  const supabase = createSupabaseClient();
 
   const { data, error } = await supabase
     .from("journal_entries")
@@ -38,8 +36,6 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-
-  const supabase = createSupabaseClient();
 
   const { data, error } = await supabase
     .from("journal_entries")
