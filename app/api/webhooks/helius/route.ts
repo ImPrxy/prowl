@@ -51,6 +51,7 @@ type LiveTradeRow = {
   trade_type: string;
   timestamp: string;
   signature: string;
+  session_id?: string | null;
 };
 
 type HeliusAssetResponse = {
@@ -334,17 +335,41 @@ export async function POST(request: Request) {
   }
 
   const supabase = getSupabaseServerClient();
+  const sessionIdsToUpdate = new Set<string>();
+
+  const rowsWithSessions = await Promise.all(
+    rows.map(async (row) => {
+      const { data: activeSession } = await supabase
+        .from("sessions")
+        .select("id")
+        .eq("wallet_address", row.wallet_address)
+        .eq("status", "active")
+        .maybeSingle();
+
+      const sessionId = activeSession?.id ?? null;
+
+      if (sessionId) {
+        sessionIdsToUpdate.add(sessionId);
+      }
+
+      return {
+        ...row,
+        session_id: sessionId
+      };
+    })
+  );
+
   console.log(
     "========== LIVE TRADE ROWS SENT TO SUPABASE: ==========",
-    JSON.stringify(rows, null, 2)
+    JSON.stringify(rowsWithSessions, null, 2)
   );
-  rows.forEach((row) => {
+  rowsWithSessions.forEach((row) => {
     console.log("========== SYMBOL BEING SAVED: ==========", row.token_symbol);
   });
 
   const upsertResponse = await supabase
     .from("live_trades")
-    .upsert(rows, { ignoreDuplicates: false, onConflict: "signature" })
+    .upsert(rowsWithSessions, { ignoreDuplicates: false, onConflict: "signature" })
     .select();
 
   console.log(
@@ -360,8 +385,24 @@ export async function POST(request: Request) {
     );
   }
 
+  const appUrl =
+    process.env.NEXT_PUBLIC_APP_URL ??
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+
+  await Promise.all(
+    [...sessionIdsToUpdate].map((sessionId) =>
+      fetch(`${appUrl}/api/sessions/activity`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId })
+      }).catch((activityError) => {
+        console.error("Failed to update session activity:", activityError);
+      })
+    )
+  );
+
   return NextResponse.json(
-    { received: true, stored: rows.length },
+    { received: true, stored: rowsWithSessions.length },
     { status: 200 }
   );
 }

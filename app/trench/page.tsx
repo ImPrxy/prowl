@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Pencil } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMultipleTokenPrices } from "../../lib/jupiter";
 import { ProwlNavbar } from "../prowl-navbar";
 import { createSupabaseClient } from "../supabase-client";
@@ -409,6 +409,11 @@ export default function TrenchPage() {
   const [walletDraft, setWalletDraft] = useState("");
   const [isEditingWallet, setIsEditingWallet] = useState(false);
   const [sessionStartedAt, setSessionStartedAt] = useState(() => new Date());
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<
+    "idle" | "active" | "ended"
+  >("idle");
+  const [sessionStartTime, setSessionStartTime] = useState<Date | null>(null);
   const [tokenPrices, setTokenPrices] = useState<Record<string, TokenPrice>>({});
   const [now, setNow] = useState(() => new Date());
   const [patterns, setPatterns] = useState<WalletPatterns>();
@@ -499,6 +504,9 @@ export default function TrenchPage() {
     setSessionStartedAt(new Date());
   };
 
+  const getSessionWalletAddress = () =>
+    watchedWalletAddress.trim() || walletAddress || "";
+
   const fireOwlWarning = (message: string) => {
     const warning = {
       id: crypto.randomUUID(),
@@ -519,6 +527,118 @@ export default function TrenchPage() {
       setIsOwlAlerting(false);
     }, 8_000);
   };
+
+  const addOwlMessage = (message: string) => {
+    fireOwlWarning(message);
+  };
+
+  const generateSessionOpener = useCallback(async () => {
+    const walletToQuery = getSessionWalletAddress();
+
+    if (!walletToQuery) {
+      addOwlMessage("Session open. Stay sharp, trade your plan. Good luck out there.");
+      return;
+    }
+
+    try {
+      const statsRes = await fetch(
+        `/api/wallet/pnl?address=${encodeURIComponent(walletToQuery)}&period=1m`
+      );
+      const stats = await statsRes.json();
+      const pnl = Number(stats?.data?.realized_pnl_usd ?? stats?.realized_pnl_usd ?? 0);
+      const opener =
+        pnl < -500
+          ? `Session open. It's been a tough month — you're down $${Math.abs(pnl).toFixed(0)}. Today's a fresh start. Stick to your sizes and be selective with entries.`
+          : pnl > 500
+            ? `Session open. Good month so far — up $${pnl.toFixed(0)}. Don't get complacent. Same discipline that got you here.`
+            : "Session open. Stay sharp, trade your plan. Good luck out there.";
+
+      addOwlMessage(opener);
+    } catch {
+      addOwlMessage("Session open. Stay sharp, trade your plan. Good luck out there.");
+    }
+  }, [watchedWalletAddress, walletAddress]);
+
+  const handleEndSession = useCallback(
+    async (options?: { autoClosed?: boolean }) => {
+      if (!sessionId) {
+        return;
+      }
+
+      const walletToQuery = getSessionWalletAddress();
+
+      try {
+        const res = await fetch("/api/sessions/end", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            walletAddress: walletToQuery
+          })
+        });
+        const data = await res.json();
+
+        setSessionStatus("ended");
+        setSessionId(null);
+        setSessionStartTime(null);
+        sessionStorage.removeItem("prowl_session_id");
+
+        if (data.summary) {
+          addOwlMessage(
+            options?.autoClosed
+              ? `${data.summary}\n\nSession auto-closed after 30 minutes of inactivity.`
+              : data.summary
+          );
+        } else if (options?.autoClosed) {
+          addOwlMessage(
+            "Session auto-closed after 30 minutes of inactivity."
+          );
+        }
+      } catch (endSessionError) {
+        console.error("Failed to end session:", endSessionError);
+        setSessionStatus("ended");
+        setSessionId(null);
+        setSessionStartTime(null);
+        sessionStorage.removeItem("prowl_session_id");
+      }
+    },
+    [sessionId, watchedWalletAddress, walletAddress]
+  );
+
+  const handleStartSession = useCallback(async () => {
+    const walletToQuery = getSessionWalletAddress();
+
+    if (!walletToQuery) {
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/sessions/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ walletAddress: walletToQuery })
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.session?.id) {
+        throw new Error("Failed to start session");
+      }
+
+      const startedAt = new Date(data.session.started_at ?? Date.now());
+
+      setSessionId(data.session.id);
+      setSessionStatus("active");
+      setSessionStartTime(startedAt);
+      setSessionStartedAt(startedAt);
+      sessionStorage.setItem("prowl_session_id", data.session.id);
+
+      setTrades([]);
+      setTokenPrices({});
+      await generateSessionOpener();
+    } catch (startSessionError) {
+      console.error("Failed to start session:", startSessionError);
+    }
+  }, [generateSessionOpener, watchedWalletAddress, walletAddress]);
 
   const getWarningForTrade = (
     trade: TradeEntry,
@@ -664,6 +784,68 @@ export default function TrenchPage() {
   }, []);
 
   useEffect(() => {
+    const storedSessionId = sessionStorage.getItem("prowl_session_id");
+
+    if (!storedSessionId) {
+      return;
+    }
+
+    const supabase = createSupabaseClient();
+
+    void supabase
+      .from("sessions")
+      .select("id, started_at, status")
+      .eq("id", storedSessionId)
+      .eq("status", "active")
+      .single()
+      .then(({ data, error }) => {
+        if (error || !data) {
+          sessionStorage.removeItem("prowl_session_id");
+          return;
+        }
+
+        const startedAt = new Date(data.started_at);
+
+        setSessionId(data.id);
+        setSessionStatus("active");
+        setSessionStartTime(startedAt);
+        setSessionStartedAt(startedAt);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (sessionStatus !== "active" || !sessionId) {
+      return;
+    }
+
+    const supabase = createSupabaseClient();
+
+    const interval = window.setInterval(() => {
+      void (async () => {
+        const { data: session } = await supabase
+          .from("sessions")
+          .select("last_activity_at")
+          .eq("id", sessionId)
+          .single();
+
+        if (!session?.last_activity_at) {
+          return;
+        }
+
+        const lastActivity = new Date(session.last_activity_at).getTime();
+        const inactiveFor = Date.now() - lastActivity;
+        const thirtyMinutes = 30 * 60 * 1000;
+
+        if (inactiveFor > thirtyMinutes) {
+          await handleEndSession({ autoClosed: true });
+        }
+      })();
+    }, 60_000);
+
+    return () => window.clearInterval(interval);
+  }, [handleEndSession, sessionId, sessionStatus]);
+
+  useEffect(() => {
     const timerId = window.setInterval(() => setNow(new Date()), 1_000);
 
     return () => window.clearInterval(timerId);
@@ -756,14 +938,20 @@ export default function TrenchPage() {
     const supabase = createSupabaseClient();
 
     const fetchCurrentSessionTrades = async () => {
-      const { data, error } = await supabase
+      let query = supabase
         .from("live_trades")
         .select(
-          "wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature"
+          "wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature,session_id"
         )
         .eq("wallet_address", walletToQuery)
         .order("timestamp", { ascending: false })
         .limit(50);
+
+      if (sessionId) {
+        query = query.eq("session_id", sessionId);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error("SUPABASE POSITIONS ERROR:", error);
@@ -772,7 +960,9 @@ export default function TrenchPage() {
 
       const sessionTrades = ((data ?? []) as LiveTradeRow[])
         .map(parseLiveTrade)
-        .filter((trade) => trade.timestamp >= sessionStartedAt);
+        .filter((trade) =>
+          sessionId ? true : trade.timestamp >= sessionStartedAt
+        );
 
       setTrades((currentTrades) => {
         const tradesById = new Map(
@@ -786,7 +976,7 @@ export default function TrenchPage() {
     };
 
     fetchCurrentSessionTrades();
-  }, [sessionStartedAt, watchedWalletAddress]);
+  }, [sessionId, sessionStartedAt, watchedWalletAddress]);
 
   useEffect(() => {
     const mintAddresses = openPositionTokenKey
@@ -971,13 +1161,41 @@ export default function TrenchPage() {
             </article>
           </div>
 
-          <button
-            className="restartSessionButton"
-            onClick={restartSession}
-            type="button"
-          >
-            Restart Session
-          </button>
+          {sessionStatus === "idle" && (
+            <button
+              className="startSessionBtn"
+              onClick={() => void handleStartSession()}
+              type="button"
+            >
+              Start Session
+            </button>
+          )}
+
+          {sessionStatus === "active" && (
+            <div className="sessionControls">
+              <div className="sessionLive">
+                <span className="liveDot" aria-hidden="true" />
+                Session Active
+              </div>
+              <button
+                className="endSessionBtn"
+                onClick={() => void handleEndSession()}
+                type="button"
+              >
+                End Session
+              </button>
+            </div>
+          )}
+
+          {sessionStatus === "ended" && (
+            <button
+              className="startSessionBtn"
+              onClick={() => void handleStartSession()}
+              type="button"
+            >
+              New Session
+            </button>
+          )}
         </section>
 
         <section className="currentPositionsPanel" aria-label="Current positions">

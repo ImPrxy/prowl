@@ -1647,6 +1647,76 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
   color: var(--text-primary);
 }
 
+.startSessionBtn {
+  border: none;
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin-top: 0.15rem;
+  padding: 0.6rem 1rem;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.startSessionBtn:hover {
+  opacity: 0.9;
+}
+
+.sessionControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.15rem;
+  width: 100%;
+}
+
+.sessionLive {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.liveDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--financial-positive);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--financial-positive) 42%, transparent);
+  animation: liveStatusPulse 1.8s ease-in-out infinite;
+}
+
+.endSessionBtn {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  letter-spacing: 0.01em;
+  padding: 0.55rem 0.9rem;
+  transition:
+    border-color 180ms ease,
+    color 180ms ease,
+    background 180ms ease;
+}
+
+.endSessionBtn:hover {
+  border-color: var(--text-muted);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
 .currentPositionsPanel {
   display: grid;
   align-content: start;
