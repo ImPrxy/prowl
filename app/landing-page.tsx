@@ -5,7 +5,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase } from "@/lib/supabaseClient";
 import { useWalletProfile } from "./wallet-profile-context";
 
 const TYPEWRITER_WORDS = ["habits.", "mistakes.", "patterns.", "yourself."];

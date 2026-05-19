@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { supabase } from "../../../../lib/supabase";
+import { supabase } from "@/lib/supabaseClient";
 
 export async function POST(request: Request) {
   const { sessionId } = await request.json();

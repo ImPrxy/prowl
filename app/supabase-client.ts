@@ -1,1 +1,1 @@
-export { getSupabase, getSupabaseAdmin, supabase } from "../lib/supabase";
+export { supabase } from "@/lib/supabaseClient";

@@ -12,7 +12,7 @@ import {
   YAxis
 } from "recharts";
 import { ProwlNavbar } from "../prowl-navbar";
-import { supabase } from "../../lib/supabase";
+import { supabase } from "@/lib/supabaseClient";
 import { useWalletProfile } from "../wallet-profile-context";
 
 type CleanTrade = {

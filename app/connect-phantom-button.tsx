@@ -4,7 +4,7 @@ import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase } from "@/lib/supabaseClient";
 import { useWalletProfile } from "./wallet-profile-context";
 
 const PHANTOM_WALLET_NAME = "Phantom";

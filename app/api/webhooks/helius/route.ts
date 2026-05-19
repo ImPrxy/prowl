@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSupabaseAdmin } from "../../../../lib/supabase";
+import { supabase } from "@/lib/supabaseClient";
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
 const MIN_TRADE_SOL_AMOUNT = 0.01;
@@ -321,7 +321,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, stored: 0 }, { status: 200 });
   }
 
-  const supabase = getSupabaseAdmin();
   const sessionIdsToUpdate = new Set<string>();
 
   const rowsWithSessions = await Promise.all(
