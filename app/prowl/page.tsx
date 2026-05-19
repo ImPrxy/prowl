@@ -201,7 +201,7 @@ export default function ProwlPage() {
   }
 
   return (
-    <>
+    <main className="prowlPageShell">
       <ProwlNavbar activePage="prowl" />
       <div className="prowlPage">
         <div className="prowlContainer">
@@ -370,6 +370,6 @@ export default function ProwlPage() {
           </section>
         </div>
       </div>
-    </>
+    </main>
   );
 }
