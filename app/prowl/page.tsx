@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import ReactMarkdown from "react-markdown";
 import { ProwlNavbar } from "../prowl-navbar";
 import { useWalletProfile } from "../wallet-profile-context";
 
@@ -223,7 +224,45 @@ export default function ProwlPage() {
                       alt="Prowl"
                     />
                   )}
-                  <div className="chatBubble">{msg.content}</div>
+                  <div className="chatBubble">
+                    {msg.role === "assistant" ? (
+                      <ReactMarkdown
+                        components={{
+                          p: ({ children }) => (
+                            <p
+                              style={{ margin: "0 0 10px 0", lineHeight: "1.7" }}
+                            >
+                              {children}
+                            </p>
+                          ),
+                          strong: ({ children }) => (
+                            <strong
+                              style={{ fontWeight: "600", color: "#131314" }}
+                            >
+                              {children}
+                            </strong>
+                          ),
+                          em: ({ children }) => (
+                            <em style={{ fontStyle: "italic" }}>{children}</em>
+                          ),
+                          ul: ({ children }) => (
+                            <ul style={{ paddingLeft: "18px", margin: "8px 0" }}>
+                              {children}
+                            </ul>
+                          ),
+                          li: ({ children }) => (
+                            <li style={{ marginBottom: "4px", lineHeight: "1.6" }}>
+                              {children}
+                            </li>
+                          )
+                        }}
+                      >
+                        {msg.content}
+                      </ReactMarkdown>
+                    ) : (
+                      msg.content
+                    )}
+                  </div>
                 </div>
               ))}
               {isAsking && (

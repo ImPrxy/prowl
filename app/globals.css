@@ -2097,6 +2097,10 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
   font-style: italic;
 }
 
+.chatBubble p:last-child {
+  margin-bottom: 0;
+}
+
 .prowlPage .askInputRow {
   display: flex;
   gap: 10px;
