@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useWalletProfile } from "./wallet-profile-context";
 
-type ActivePage = "dashboard" | "trench";
+type ActivePage = "dashboard" | "prowl" | "trench";
 
 const DISCONNECTED_SESSION_KEY = "prowl.disconnected";
 const THEME_STORAGE_KEY = "prowl.theme";
@@ -113,6 +113,15 @@ export function ProwlNavbar({ activePage }: { activePage: ActivePage }) {
             href="/dashboard"
           >
             Dashboard
+          </Link>
+          <Link
+            className={
+              activePage === "prowl" ? "navTextLink active" : "navTextLink"
+            }
+            href="/prowl"
+          >
+            <i className="ti ti-brain" aria-hidden="true" />
+            Prowl
           </Link>
           <Link
             className={

@@ -14,3 +14,16 @@ create table if not exists public.live_trades (
   trade_type text not null,
   timestamp timestamp with time zone not null
 );
+
+create table if not exists public.journal_entries (
+  id uuid default gen_random_uuid() primary key,
+  wallet_address text not null,
+  content text not null,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.prowl_notes (
+  wallet_address text primary key,
+  content text not null,
+  generated_at timestamptz default now()
+);

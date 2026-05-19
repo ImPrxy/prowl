@@ -2005,3 +2005,264 @@ html.dark .financialChartLine.financialNegative .recharts-area-curve {
     box-shadow: 0 0 0 0.35rem color-mix(in srgb, var(--financial-positive) 0%, transparent);
   }
 }
+
+/* Prowl companion page */
+.prowlPage {
+  background: #f5f0eb;
+  min-height: 100vh;
+  padding: 40px 0;
+}
+
+.prowlContainer {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 64px;
+}
+
+.prowlPage .sectionTitle {
+  font-size: 22px;
+  font-weight: 500;
+  color: #131314;
+  letter-spacing: -0.4px;
+  font-family: Georgia, serif;
+  margin-bottom: 6px;
+}
+
+.prowlPage .sectionSub {
+  font-size: 14px;
+  color: rgba(19, 19, 20, 0.45);
+}
+
+.prowlPage .chatArea {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 24px 0;
+  min-height: 80px;
+}
+
+.prowlPage .chatMessage {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.prowlPage .chatMessage.user {
+  flex-direction: row-reverse;
+}
+
+.prowlPage .chatOwl {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.prowlPage .chatBubble {
+  max-width: 80%;
+  padding: 14px 18px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #131314;
+  background: #ffffff;
+  border: 0.5px solid rgba(19, 19, 20, 0.1);
+}
+
+.prowlPage .chatMessage.user .chatBubble {
+  background: #131314;
+  color: #f5f0eb;
+  border: none;
+}
+
+.prowlPage .chatBubble.thinking {
+  color: rgba(19, 19, 20, 0.4);
+  font-style: italic;
+}
+
+.prowlPage .askInputRow {
+  display: flex;
+  gap: 10px;
+}
+
+.prowlPage .askInput {
+  flex: 1;
+  padding: 13px 18px;
+  border: 0.5px solid rgba(19, 19, 20, 0.2);
+  border-radius: 100px;
+  font-size: 14px;
+  background: #ffffff;
+  color: #131314;
+  outline: none;
+  font-family: var(--font-sans);
+}
+
+.prowlPage .askInput:focus {
+  border-color: rgba(19, 19, 20, 0.4);
+}
+
+.prowlPage .askBtn {
+  padding: 13px 24px;
+  background: #131314;
+  color: #f5f0eb;
+  border: none;
+  border-radius: 100px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  white-space: nowrap;
+}
+
+.prowlPage .askBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.prowlPage .journalTextarea {
+  width: 100%;
+  padding: 18px;
+  border: 0.5px solid rgba(19, 19, 20, 0.15);
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #131314;
+  background: #ffffff;
+  resize: vertical;
+  outline: none;
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+}
+
+.prowlPage .journalTextarea:focus {
+  border-color: rgba(19, 19, 20, 0.35);
+}
+
+.prowlPage .journalInputFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.prowlPage .journalCharCount {
+  font-size: 12px;
+  color: rgba(19, 19, 20, 0.3);
+}
+
+.prowlPage .journalSaveBtn {
+  padding: 10px 24px;
+  background: #131314;
+  color: #f5f0eb;
+  border: none;
+  border-radius: 100px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.prowlPage .journalSaveBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.prowlPage .journalEntries {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 24px;
+  border: 0.5px solid rgba(19, 19, 20, 0.1);
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(19, 19, 20, 0.04);
+}
+
+.prowlPage .journalEntry {
+  padding: 18px 20px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: background 200ms;
+}
+
+.prowlPage .journalEntry:hover {
+  background: rgba(19, 19, 20, 0.02);
+}
+
+.prowlPage .journalEntryHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prowlPage .journalEntryDate {
+  font-size: 11px;
+  color: rgba(19, 19, 20, 0.35);
+  letter-spacing: 0.02em;
+}
+
+.prowlPage .journalEntryPreview {
+  font-size: 14px;
+  color: rgba(19, 19, 20, 0.6);
+  line-height: 1.5;
+}
+
+.prowlPage .journalEntryContent {
+  font-size: 14px;
+  color: #131314;
+  line-height: 1.7;
+  margin-top: 12px;
+  white-space: pre-wrap;
+}
+
+.prowlPage .emptyState {
+  font-size: 14px;
+  color: rgba(19, 19, 20, 0.35);
+  text-align: center;
+  padding: 32px;
+}
+
+.prowlPage .notesBadge {
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(19, 19, 20, 0.5);
+  background: rgba(19, 19, 20, 0.07);
+  border-radius: 100px;
+  padding: 3px 8px;
+  letter-spacing: 0.05em;
+}
+
+.prowlPage .notesContent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.prowlPage .noteItem {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.prowlPage .noteDot {
+  font-size: 20px;
+  color: rgba(19, 19, 20, 0.2);
+  flex-shrink: 0;
+  line-height: 1.4;
+}
+
+.prowlPage .noteText {
+  font-size: 14px;
+  color: #131314;
+  line-height: 1.7;
+}
+
+.dashboardNavLinks .navTextLink .ti {
+  margin-right: 0.35rem;
+  font-size: 0.95em;
+  vertical-align: -0.12em;
+}
