@@ -1,5 +1,6 @@
 "use client";
 
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Check, Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMultipleTokenPrices } from "../../lib/jupiter";
@@ -1025,18 +1026,13 @@ export default function TrenchPage() {
       return;
     }
 
-    console.log("CONNECTING wallet stream for wallet:", walletToWatch);
+    const supabase = createSupabaseClient();
+    let subscription: RealtimeChannel | null = null;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | undefined;
+    let isMounted = true;
 
-    const stream = new EventSource(
-      `/api/wallet/stream?address=${encodeURIComponent(walletToWatch)}`
-    );
-
-    stream.addEventListener("ready", () => {
-      setIsPollingActive(true);
-    });
-
-    stream.addEventListener("trade", (event) => {
-      const trade = parseLiveTrade(JSON.parse(event.data) as LiveTradeRow);
+    const handleNewTrade = (row: LiveTradeRow) => {
+      const trade = parseLiveTrade(row);
 
       if (trade.timestamp < sessionStartedAt) {
         return;
@@ -1055,16 +1051,70 @@ export default function TrenchPage() {
 
         return [trade, ...currentTrades].slice(0, 50);
       });
-    });
+    };
 
-    stream.addEventListener("error", (event) => {
-      console.error("WALLET STREAM ERROR:", event);
-      setIsPollingActive(false);
-    });
+    const connectStream = () => {
+      if (!isMounted) {
+        return;
+      }
+
+      if (subscription) {
+        void supabase.removeChannel(subscription);
+        subscription = null;
+      }
+
+      if (reconnectTimeout) {
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = undefined;
+      }
+
+      console.log("CONNECTING wallet stream for wallet:", walletToWatch);
+
+      subscription = supabase
+        .channel(`wallet-stream-${walletToWatch}-${Date.now()}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "live_trades",
+            filter: `wallet_address=eq.${walletToWatch}`
+          },
+          (payload) => {
+            console.log("New trade received:", payload.new);
+            handleNewTrade(payload.new as LiveTradeRow);
+          }
+        )
+        .subscribe((status, err) => {
+          console.log("Realtime status:", status, err);
+
+          if (status === "SUBSCRIBED") {
+            setIsPollingActive(true);
+          }
+
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.error("WALLET STREAM ERROR:", status, err);
+            setIsPollingActive(false);
+            console.log("Stream error, reconnecting in 3s...");
+            reconnectTimeout = setTimeout(connectStream, 3000);
+          }
+        });
+    };
+
+    connectStream();
 
     return () => {
+      isMounted = false;
+
+      if (reconnectTimeout) {
+        clearTimeout(reconnectTimeout);
+      }
+
+      if (subscription) {
+        void supabase.removeChannel(subscription);
+      }
+
       setIsPollingActive(false);
-      stream.close();
     };
   }, [sessionStartedAt, watchedWalletAddress]);
 

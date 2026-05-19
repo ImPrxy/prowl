@@ -35,8 +35,9 @@ create table if not exists public.live_trades (
 alter table public.live_trades
   add column if not exists session_id uuid references public.sessions(id);
 
--- Enable Supabase Realtime on sessions in the dashboard:
--- Database > Replication > supabase_realtime > sessions
+-- Enable Supabase Realtime in the dashboard (Database > Replication > supabase_realtime):
+-- - live_trades (required for Trench live feed)
+-- - sessions (optional)
 
 create table if not exists public.journal_entries (
   id uuid default gen_random_uuid() primary key,
