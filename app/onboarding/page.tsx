@@ -79,13 +79,6 @@ type PaperHandsTradeResult = {
   tradesAnalysed: number;
 };
 
-const LOADING_LINES = [
-  "Reading your last 30 days...",
-  "Analysing your patterns...",
-  "Tracking where your winners went...",
-  "Almost ready..."
-];
-const LOADING_LINE_DURATION_MS = 2_000;
 const MIN_BUCKET_SAMPLE_SIZE = 5;
 const COINGECKO_ONCHAIN_BASE =
   "https://pro-api.coingecko.com/api/v3/onchain/networks/solana";
@@ -696,26 +689,10 @@ export default function OnboardingPage() {
   );
 
   const [isLoading, setIsLoading] = useState(true);
-  const [loadingMessage, setLoadingMessage] = useState(LOADING_LINES[0]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [selectionMessage, setSelectionMessage] = useState("");
   const [selectedStyle, setSelectedStyle] = useState<TraderStyle>();
   const [isSaving, setIsSaving] = useState(false);
-
-  // Cycle loading messages while fetching
-  useEffect(() => {
-    if (!isLoading) return;
-
-    let lineIndex = 0;
-    const id = window.setInterval(() => {
-      lineIndex = (lineIndex + 1) % LOADING_LINES.length;
-      setLoadingMessage((message) =>
-        LOADING_LINES.includes(message) ? LOADING_LINES[lineIndex] : message
-      );
-    }, LOADING_LINE_DURATION_MS);
-
-    return () => window.clearInterval(id);
-  }, [isLoading]);
 
   // Data fetch — awaits ALL data (Cielo + paper hands) before setting insights
   useEffect(() => {
@@ -779,8 +756,6 @@ export default function OnboardingPage() {
         if (!apiKey) {
           return null;
         }
-
-        setLoadingMessage(`Analysing ${winningTrades.length} winning trades...`);
 
         const processOneTrade = async (
           trade: PaperHandsTrade
@@ -975,12 +950,6 @@ export default function OnboardingPage() {
             }
           }
 
-          const processedCount = Math.min(
-            index + batch.length,
-            winningTrades.length
-          );
-          setLoadingMessage(`Trade ${processedCount} of ${winningTrades.length}...`);
-
           if (index + PAPER_HANDS_BATCH_SIZE < winningTrades.length) {
             await delay(PAPER_HANDS_BATCH_DELAY_MS);
           }
@@ -1012,7 +981,6 @@ export default function OnboardingPage() {
     const fetchOnboardingData = async () => {
       try {
         setIsLoading(true);
-        setLoadingMessage("Reading your last 30 days...");
         setSelectionMessage("");
 
         const pnlUrl = new URL("/api/wallet/pnl", window.location.origin);
@@ -1206,8 +1174,26 @@ export default function OnboardingPage() {
             src="/ProwlLogoTRANSPARENT.png"
             width="80"
           />
-          <p className="onboardingLoadingText" key={loadingMessage}>
-            {loadingMessage}
+          <p
+            style={{
+              color: "#131314",
+              fontFamily: "Georgia, serif",
+              fontSize: "28px",
+              fontWeight: "500",
+              letterSpacing: "-0.5px",
+              margin: 0
+            }}
+          >
+            Loading<span className="loadingDots"></span>
+          </p>
+          <p
+            style={{
+              color: "rgba(19,19,20,0.45)",
+              fontSize: "14px",
+              margin: "12px 0 0"
+            }}
+          >
+            Prowl is analysing your wallet
           </p>
         </section>
       ) : (
