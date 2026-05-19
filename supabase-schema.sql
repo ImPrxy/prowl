@@ -35,6 +35,8 @@ create table if not exists public.live_trades (
 alter table public.live_trades
   add column if not exists session_id uuid references public.sessions(id);
 
+alter table public.live_trades replica identity full;
+
 -- Enable Realtime publication (run in Supabase SQL editor; safe to re-run if already added):
 alter publication supabase_realtime add table live_trades;
 alter publication supabase_realtime add table sessions;

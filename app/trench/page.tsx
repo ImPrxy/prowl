@@ -1048,12 +1048,16 @@ export default function TrenchPage() {
         {
           event: "INSERT",
           schema: "public",
-          table: "live_trades",
-          filter: `wallet_address=eq.${streamWalletAddress}`
+          table: "live_trades"
         },
         (payload) => {
-          console.log("Trade received via Realtime:", payload.new);
-          handleNewTrade(payload.new as LiveTradeRow);
+          const trade = payload.new as LiveTradeRow;
+          console.log("Realtime event received:", trade);
+
+          if (trade.wallet_address === streamWalletAddress) {
+            console.log("Trade matches wallet, handling:", trade);
+            handleNewTrade(trade);
+          }
         }
       )
       .subscribe((status) => {
