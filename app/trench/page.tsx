@@ -421,6 +421,8 @@ export default function TrenchPage() {
   const warningTimerRef = useRef<number | undefined>(undefined);
   const patternsRef = useRef<WalletPatterns | undefined>(undefined);
   const historicalTradesRef = useRef<TradeEntry[]>([]);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastTradeTimestampRef = useRef<string>(new Date(0).toISOString());
   const positionSummaries = useMemo(
     () => getTokenPositionSummaries(trades),
     [trades]
@@ -1014,6 +1016,10 @@ export default function TrenchPage() {
 
       console.log("Adding trade to feed:", trade);
 
+      if (row.timestamp && row.timestamp > lastTradeTimestampRef.current) {
+        lastTradeTimestampRef.current = row.timestamp;
+      }
+
       setTrades((prev) => {
         if (prev.some((t) => t.id === trade.id)) {
           return prev;
@@ -1034,15 +1040,15 @@ export default function TrenchPage() {
       .on(
         "postgres_changes",
         {
-          event: "INSERT",
+          event: "*",
           schema: "public",
           table: "live_trades"
         },
         (payload) => {
-          const trade = payload.new as LiveTradeRow;
+          const trade = payload.new as LiveTradeRow | undefined;
           console.log("Realtime event received:", trade);
 
-          if (trade.wallet_address === streamWalletAddress) {
+          if (trade && trade.wallet_address === streamWalletAddress) {
             console.log("Trade matches wallet, handling:", trade);
             handleNewTrade(trade);
           }
@@ -1053,8 +1059,33 @@ export default function TrenchPage() {
         setIsPollingActive(status === "SUBSCRIBED");
       });
 
+    pollIntervalRef.current = setInterval(() => {
+      void (async () => {
+        const { data: newTrades } = await supabase
+          .from("live_trades")
+          .select("*")
+          .eq("wallet_address", streamWalletAddress)
+          .gt("timestamp", lastTradeTimestampRef.current)
+          .order("timestamp", { ascending: true });
+
+        if (newTrades && newTrades.length > 0) {
+          newTrades.forEach((row) => {
+            handleNewTrade(row as LiveTradeRow);
+          });
+          lastTradeTimestampRef.current =
+            newTrades[newTrades.length - 1].timestamp;
+        }
+      })();
+    }, 5000);
+
     return () => {
       void supabase.removeChannel(channel);
+
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+
       setIsPollingActive(false);
     };
   }, [walletAddress, watchedWalletAddress, sessionStartedAt]);
