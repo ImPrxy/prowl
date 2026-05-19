@@ -689,6 +689,8 @@ export default function OnboardingPage() {
   );
 
   const [isLoading, setIsLoading] = useState(true);
+  const [loadingProgress, setLoadingProgress] = useState(0);
+  const [loadingStage, setLoadingStage] = useState("Connecting to wallet...");
   const [insights, setInsights] = useState<Insight[]>([]);
   const [selectionMessage, setSelectionMessage] = useState("");
   const [selectedStyle, setSelectedStyle] = useState<TraderStyle>();
@@ -748,14 +750,26 @@ export default function OnboardingPage() {
           );
 
         if (winningTrades.length === 0) {
+          setLoadingProgress(100);
           return null;
         }
 
         const apiKey = process.env.NEXT_PUBLIC_COINGECKO_API_KEY;
 
         if (!apiKey) {
+          setLoadingProgress(100);
           return null;
         }
+
+        let tradesProcessed = 0;
+        const totalTrades = winningTrades.length;
+        const updatePaperHandsProgress = () => {
+          tradesProcessed += 1;
+          setLoadingProgress(
+            Math.min(100, 50 + Math.round((50 / totalTrades) * tradesProcessed))
+          );
+          setLoadingStage(`Checking token ${tradesProcessed} of ${totalTrades}...`);
+        };
 
         const processOneTrade = async (
           trade: PaperHandsTrade
@@ -910,7 +924,11 @@ export default function OnboardingPage() {
         };
 
         const processBatch = (trades: PaperHandsTrade[]) =>
-          Promise.all(trades.map((trade) => processOneTrade(trade)));
+          Promise.all(
+            trades.map((trade) =>
+              processOneTrade(trade).finally(updatePaperHandsProgress)
+            )
+          );
 
         let totalMissedGains = 0;
         let tradesAnalysed = 0;
@@ -967,6 +985,7 @@ export default function OnboardingPage() {
         console.log("Top jeet:", paperHandsData?.topJeet);
         const insight = buildPaperHandsInsight(paperHandsData);
         console.log("Insight built:", insight);
+        setLoadingProgress(100);
         return insight;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -981,6 +1000,8 @@ export default function OnboardingPage() {
     const fetchOnboardingData = async () => {
       try {
         setIsLoading(true);
+        setLoadingProgress(5);
+        setLoadingStage("Reading your trade history...");
         setSelectionMessage("");
 
         const pnlUrl = new URL("/api/wallet/pnl", window.location.origin);
@@ -990,18 +1011,28 @@ export default function OnboardingPage() {
         tokensUrl.searchParams.set("address", walletAddress);
         tokensUrl.searchParams.set("period", "1m");
 
-        const [pnlResponse, tokensResponse] = await Promise.all([
-          fetch(pnlUrl, { signal: controller.signal }),
-          fetch(tokensUrl, { signal: controller.signal })
-        ]);
-        const [pnlData, tokensData] = await Promise.all([
-          pnlResponse.json(),
-          tokensResponse.json()
-        ]);
+        const pnlRequest = fetch(pnlUrl, { signal: controller.signal });
+        const tokensRequest = fetch(tokensUrl, { signal: controller.signal });
 
-        if (!pnlResponse.ok || !tokensResponse.ok) {
+        const pnlResponse = await pnlRequest;
+        const pnlData = await pnlResponse.json();
+
+        if (!pnlResponse.ok) {
           throw new Error("Failed to fetch onboarding analysis data.");
         }
+
+        setLoadingProgress(15);
+        setLoadingStage("Analysing your patterns...");
+
+        const tokensResponse = await tokensRequest;
+        const tokensData = await tokensResponse.json();
+
+        if (!tokensResponse.ok) {
+          throw new Error("Failed to fetch onboarding analysis data.");
+        }
+
+        setLoadingProgress(50);
+        setLoadingStage("Tracking your winners...");
 
         const totalStats = unwrapTotalStats(pnlData);
         const tokenData = unwrapTokenStats(tokensData);
@@ -1174,27 +1205,61 @@ export default function OnboardingPage() {
             src="/ProwlLogoTRANSPARENT.png"
             width="80"
           />
-          <p
-            style={{
-              color: "#131314",
-              fontFamily: "Georgia, serif",
-              fontSize: "28px",
-              fontWeight: "500",
-              letterSpacing: "-0.5px",
-              margin: 0
-            }}
-          >
-            Loading<span className="loadingDots"></span>
-          </p>
-          <p
-            style={{
-              color: "rgba(19,19,20,0.45)",
-              fontSize: "14px",
-              margin: "12px 0 0"
-            }}
-          >
-            Prowl is analysing your wallet
-          </p>
+          <div style={{ textAlign: "center" }}>
+            <p
+              style={{
+                color: "#131314",
+                fontFamily: "Georgia, serif",
+                fontSize: "26px",
+                fontWeight: "500",
+                letterSpacing: "-0.5px",
+                marginBottom: "8px"
+              }}
+            >
+              Loading
+            </p>
+
+            <p
+              style={{
+                color: "rgba(19,19,20,0.45)",
+                fontSize: "13px",
+                marginBottom: "32px"
+              }}
+            >
+              {loadingStage}
+            </p>
+
+            <div
+              style={{
+                background: "rgba(19,19,20,0.08)",
+                borderRadius: "100px",
+                height: "3px",
+                margin: "0 auto",
+                overflow: "hidden",
+                width: "280px"
+              }}
+            >
+              <div
+                style={{
+                  background: "#131314",
+                  borderRadius: "100px",
+                  height: "100%",
+                  transition: "width 600ms cubic-bezier(0.4, 0, 0.2, 1)",
+                  width: `${loadingProgress}%`
+                }}
+              />
+            </div>
+
+            <p
+              style={{
+                color: "rgba(19,19,20,0.3)",
+                fontSize: "11px",
+                marginTop: "12px"
+              }}
+            >
+              {loadingProgress}%
+            </p>
+          </div>
         </section>
       ) : (
         <section className="onboardingContent" aria-label="Prowl onboarding analysis">
