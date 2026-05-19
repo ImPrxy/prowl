@@ -768,7 +768,7 @@ export default function OnboardingPage() {
           setLoadingProgress(
             Math.min(100, 50 + Math.round((50 / totalTrades) * tradesProcessed))
           );
-          setLoadingStage(`Checking token ${tradesProcessed} of ${totalTrades}...`);
+          setLoadingStage("Calculating your paperhands...");
         };
 
         const processOneTrade = async (
