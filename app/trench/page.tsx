@@ -51,6 +51,7 @@ type LiveTradeRow = {
   token_symbol?: string | null;
   trade_type?: string | null;
   wallet_address: string;
+  session_id?: string | null;
 };
 
 type CurrentPosition = {
@@ -422,7 +423,7 @@ export default function TrenchPage() {
   const patternsRef = useRef<WalletPatterns | undefined>(undefined);
   const historicalTradesRef = useRef<TradeEntry[]>([]);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastTradeTimestampRef = useRef<string>(new Date(0).toISOString());
+  const lastTradeTimestampRef = useRef<string>("");
   const positionSummaries = useMemo(
     () => getTokenPositionSummaries(trades),
     [trades]
@@ -809,6 +810,7 @@ export default function TrenchPage() {
         setSessionStatus("active");
         setSessionStartTime(startedAt);
         setSessionStartedAt(startedAt);
+        lastTradeTimestampRef.current = data.started_at;
       });
   }, []);
 
@@ -928,7 +930,7 @@ export default function TrenchPage() {
   useEffect(() => {
     const walletToQuery = watchedWalletAddress.trim();
 
-    if (!walletToQuery) {
+    if (!walletToQuery || !sessionId) {
       return;
     }
 
@@ -939,6 +941,7 @@ export default function TrenchPage() {
           "wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature,session_id"
         )
         .eq("wallet_address", walletToQuery)
+        .eq("session_id", sessionId)
         .order("timestamp", { ascending: false })
         .limit(50);
 
@@ -1004,10 +1007,12 @@ export default function TrenchPage() {
   useEffect(() => {
     const streamWalletAddress = watchedWalletAddress.trim() || walletAddress;
 
-    if (!streamWalletAddress) {
+    if (!streamWalletAddress || !sessionId) {
       setIsPollingActive(false);
       return;
     }
+
+    lastTradeTimestampRef.current = sessionStartedAt.toISOString();
 
     setTrades([]);
 
@@ -1048,7 +1053,11 @@ export default function TrenchPage() {
           const trade = payload.new as LiveTradeRow | undefined;
           console.log("Realtime event received:", trade);
 
-          if (trade && trade.wallet_address === streamWalletAddress) {
+          if (
+            trade &&
+            trade.wallet_address === streamWalletAddress &&
+            trade.session_id === sessionId
+          ) {
             console.log("Trade matches wallet, handling:", trade);
             handleNewTrade(trade);
           }
@@ -1065,6 +1074,7 @@ export default function TrenchPage() {
           .from("live_trades")
           .select("*")
           .eq("wallet_address", streamWalletAddress)
+          .eq("session_id", sessionId)
           .gt("timestamp", lastTradeTimestampRef.current)
           .order("timestamp", { ascending: true });
 
@@ -1088,7 +1098,7 @@ export default function TrenchPage() {
 
       setIsPollingActive(false);
     };
-  }, [walletAddress, watchedWalletAddress, sessionStartedAt]);
+  }, [walletAddress, watchedWalletAddress, sessionId, sessionStartedAt]);
 
   return (
     <main className="trenchPage">
