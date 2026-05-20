@@ -607,6 +607,7 @@ export default function TrenchPage() {
         setSessionId(null);
         setSessionStartTime(null);
         sessionStorage.removeItem("prowl_session_id");
+        setTrades([]);
 
         if (data.summary) {
           addOwlMessage(
@@ -625,6 +626,7 @@ export default function TrenchPage() {
         setSessionId(null);
         setSessionStartTime(null);
         sessionStorage.removeItem("prowl_session_id");
+        setTrades([]);
       }
     },
     [sessionId, watchedWalletAddress, walletAddress]
@@ -1327,7 +1329,11 @@ export default function TrenchPage() {
           </div>
 
           <div className="currentPositionsList">
-            {currentPositions.length === 0 ? (
+            {sessionStatus !== "active" ? (
+              <p className="emptyFeedText">
+                Start a session to see your open positions.
+              </p>
+            ) : currentPositions.length === 0 ? (
               <p className="emptyFeedText">No open positions right now.</p>
             ) : (
               currentPositions.map((position) => (
@@ -1372,7 +1378,11 @@ export default function TrenchPage() {
           </div>
 
           <div className="liveTradeList">
-            {trades.length === 0 ? (
+            {sessionStatus !== "active" ? (
+              <p className="emptyFeedText">
+                Start a session to begin tracking your trades.
+              </p>
+            ) : trades.length === 0 ? (
               <p className="emptyFeedText">
                 No trades detected yet. Prowl is watching{" "}
                 {formatWatchedAddress(watchedWalletAddress)}.
