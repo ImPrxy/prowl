@@ -426,6 +426,7 @@ export default function TrenchPage() {
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastTradeTimestampRef = useRef<string>("");
   const sessionIdRef = useRef<string | null>(null);
+  const sessionStartedAtRef = useRef(sessionStartedAt);
   const positionSummaries = useMemo(
     () => getTokenPositionSummaries(trades),
     [trades]
@@ -793,6 +794,10 @@ export default function TrenchPage() {
   }, [sessionId]);
 
   useEffect(() => {
+    sessionStartedAtRef.current = sessionStartedAt;
+  }, [sessionStartedAt]);
+
+  useEffect(() => {
     const storedSessionId = sessionStorage.getItem("prowl_session_id");
 
     if (!storedSessionId) {
@@ -942,13 +947,16 @@ export default function TrenchPage() {
     }
 
     const fetchCurrentSessionTrades = async () => {
+      const sessionStartIso = sessionStartedAt.toISOString();
       const { data, error } = await supabase
         .from("live_trades")
         .select(
           "wallet_address,token_symbol,sol_amount,trade_type,timestamp,signature,session_id"
         )
         .eq("wallet_address", walletToQuery)
-        .eq("session_id", sessionId)
+        .or(
+          `session_id.eq.${sessionId},and(session_id.is.null,timestamp.gte.${sessionStartIso})`
+        )
         .order("timestamp", { ascending: false })
         .limit(50);
 
@@ -1019,6 +1027,21 @@ export default function TrenchPage() {
       return;
     }
 
+    const tradeBelongsToActiveSession = (
+      trade: LiveTradeRow,
+      currentSessionId: string
+    ) => {
+      if (trade.session_id === currentSessionId) {
+        return true;
+      }
+
+      if (trade.session_id || !trade.timestamp) {
+        return false;
+      }
+
+      return trade.timestamp >= sessionStartedAtRef.current.toISOString();
+    };
+
     const handleNewTrade = (row: LiveTradeRow) => {
       const trade = parseLiveTrade(row);
 
@@ -1062,7 +1085,7 @@ export default function TrenchPage() {
             trade &&
             trade.wallet_address === streamWalletAddress &&
             currentSessionId &&
-            trade.session_id === currentSessionId
+            tradeBelongsToActiveSession(trade, currentSessionId)
           ) {
             console.log("Trade matches wallet, handling:", trade);
             handleNewTrade(trade);
@@ -1082,11 +1105,14 @@ export default function TrenchPage() {
           return;
         }
 
+        const sessionStartIso = sessionStartedAtRef.current.toISOString();
         const { data: newTrades } = await supabase
           .from("live_trades")
           .select("*")
           .eq("wallet_address", streamWalletAddress)
-          .eq("session_id", currentSessionId)
+          .or(
+            `session_id.eq.${currentSessionId},and(session_id.is.null,timestamp.gte.${sessionStartIso})`
+          )
           .gt("timestamp", lastTradeTimestampRef.current)
           .order("timestamp", { ascending: true });
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabaseClient";
+import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
 const MIN_TRADE_SOL_AMOUNT = 0.01;
@@ -21,9 +21,18 @@ type NativeTransfer = {
   toUserAccount?: string;
 };
 
+type TokenBalanceChange = {
+  mint?: string;
+  rawTokenAmount?: {
+    tokenAmount?: string;
+  };
+  userAccount?: string;
+};
+
 type AccountData = {
   account?: string;
   nativeBalanceChange?: number;
+  tokenBalanceChanges?: TokenBalanceChange[];
 };
 
 type HeliusTransaction = {
@@ -125,22 +134,54 @@ function isWrappedSolMint(mint: string | null) {
   return mint === WRAPPED_SOL_MINT;
 }
 
+function getAllTokenTransfers(transaction: HeliusTransaction) {
+  const swapTransfers = [
+    ...(transaction.events?.swap?.tokenInputs ?? []),
+    ...(transaction.events?.swap?.tokenOutputs ?? [])
+  ];
+
+  return [...(transaction.tokenTransfers ?? []), ...swapTransfers];
+}
+
 function getWalletMemecoinTransfer(
   transaction: HeliusTransaction,
   walletAddress: string
 ) {
-  return (
-    (transaction.tokenTransfers ?? []).find((transfer) => {
-      const mint = getTokenMint(transfer);
+  const walletTransfer = getAllTokenTransfers(transaction).find((transfer) => {
+    const mint = getTokenMint(transfer);
 
-      return (
-        Boolean(mint) &&
-        !isWrappedSolMint(mint) &&
-        (transfer.fromUserAccount === walletAddress ||
-          transfer.toUserAccount === walletAddress)
-      );
-    }) ?? null
-  );
+    return (
+      Boolean(mint) &&
+      !isWrappedSolMint(mint) &&
+      (transfer.fromUserAccount === walletAddress ||
+        transfer.toUserAccount === walletAddress)
+    );
+  });
+
+  if (walletTransfer) {
+    return walletTransfer;
+  }
+
+  const walletBalanceChange = (transaction.accountData ?? [])
+    .flatMap((account) => account.tokenBalanceChanges ?? [])
+    .find(
+      (change) =>
+        change.userAccount === walletAddress &&
+        change.mint &&
+        !isWrappedSolMint(change.mint)
+    );
+
+  if (!walletBalanceChange?.mint) {
+    return null;
+  }
+
+  const sentTokens = Number(walletBalanceChange.rawTokenAmount?.tokenAmount ?? 0) < 0;
+
+  return {
+    fromUserAccount: sentTokens ? walletAddress : undefined,
+    mint: walletBalanceChange.mint,
+    toUserAccount: sentTokens ? undefined : walletAddress
+  };
 }
 
 function getAssetSymbol(asset: HeliusAssetResponse) {
@@ -270,6 +311,33 @@ function getRecognizableTokenSymbol(symbol: string | null) {
     : null;
 }
 
+function getMintFallbackSymbol(mint: string) {
+  const trimmedMint = mint.trim();
+
+  if (!trimmedMint) {
+    return null;
+  }
+
+  const withoutPumpSuffix = trimmedMint.replace(/pump$/i, "");
+  const shortLabel = withoutPumpSuffix.slice(-6).toUpperCase();
+
+  return shortLabel.length >= 4 ? shortLabel : null;
+}
+
+function resolveDisplaySymbol(
+  dasSymbol: string | null,
+  transfer: TokenTransfer | null,
+  mint: string
+) {
+  const inlineSymbol = transfer?.tokenSymbol ?? transfer?.symbol ?? null;
+
+  return (
+    getRecognizableTokenSymbol(dasSymbol) ??
+    getRecognizableTokenSymbol(inlineSymbol) ??
+    getMintFallbackSymbol(mint)
+  );
+}
+
 async function toLiveTradeRow(
   transaction: HeliusTransaction
 ): Promise<LiveTradeRow | null> {
@@ -308,7 +376,11 @@ async function toLiveTradeRow(
 
   const tokenSymbol = await resolveTokenSymbol(tokenMint);
   const solAmount = getSolAmount(transaction, walletAddress);
-  const recognizableTokenSymbol = getRecognizableTokenSymbol(tokenSymbol);
+  const displaySymbol = resolveDisplaySymbol(
+    tokenSymbol,
+    memecoinTransfer,
+    tokenMint
+  );
 
   if (solAmount < MIN_TRADE_SOL_AMOUNT) {
     console.log("========== FILTERED SMALL SOL AMOUNT: ==========", {
@@ -318,7 +390,7 @@ async function toLiveTradeRow(
     return null;
   }
 
-  if (!recognizableTokenSymbol) {
+  if (!displaySymbol) {
     console.log("========== FILTERED UNRECOGNIZABLE TOKEN SYMBOL: ==========", {
       signature: transaction.signature,
       tokenSymbol
@@ -328,7 +400,7 @@ async function toLiveTradeRow(
 
   const row = {
     wallet_address: walletAddress,
-    token_symbol: recognizableTokenSymbol,
+    token_symbol: displaySymbol,
     sol_amount: solAmount,
     trade_type: tradeDirection.tradeType,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)
@@ -356,20 +428,29 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, stored: 0 }, { status: 200 });
   }
 
+  const supabaseAdmin = getSupabaseAdminClient();
   const sessionIdsToUpdate = new Set<string>();
 
   const rowsWithSessions = await Promise.all(
     rows.map(async (row) => {
-      const { data: activeSession } = await supabase
+      const { data: activeSession, error: sessionLookupError } = await supabaseAdmin
         .from("sessions")
         .select("id")
         .eq("wallet_address", row.wallet_address)
         .eq("status", "active")
+        .order("started_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
+
+      if (sessionLookupError) {
+        console.error("========== SESSION LOOKUP ERROR: ==========", sessionLookupError);
+      }
 
       const sessionId = activeSession?.id ?? null;
 
-      if (sessionId) {
+      if (!sessionId) {
+        console.log("========== NO ACTIVE SESSION FOR WALLET: ==========", row.wallet_address);
+      } else {
         sessionIdsToUpdate.add(sessionId);
       }
 
@@ -388,9 +469,9 @@ export async function POST(request: Request) {
     console.log("========== SYMBOL BEING SAVED: ==========", row.token_symbol);
   });
 
-  const upsertResponse = await supabase
+  const upsertResponse = await supabaseAdmin
     .from("live_trades")
-    .upsert(rowsWithSessions, { ignoreDuplicates: true, onConflict: "signature" })
+    .upsert(rowsWithSessions, { onConflict: "signature" })
     .select();
 
   console.log(
