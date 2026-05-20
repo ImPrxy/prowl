@@ -634,6 +634,7 @@ export default function TrenchPage() {
       setSessionStatus("active");
       setSessionStartTime(startedAt);
       setSessionStartedAt(startedAt);
+      lastTradeTimestampRef.current = startedAt.toISOString();
       sessionStorage.setItem("prowl_session_id", data.session.id);
 
       setTrades([]);
@@ -1023,8 +1024,8 @@ export default function TrenchPage() {
 
       console.log("Adding trade to feed:", trade);
 
-      if (row.created_at && row.created_at > lastTradeTimestampRef.current) {
-        lastTradeTimestampRef.current = row.created_at;
+      if (row.timestamp && row.timestamp > lastTradeTimestampRef.current) {
+        lastTradeTimestampRef.current = row.timestamp;
       }
 
       setTrades((prev) => {
@@ -1086,17 +1087,17 @@ export default function TrenchPage() {
           .select("*")
           .eq("wallet_address", streamWalletAddress)
           .eq("session_id", currentSessionId)
-          .gt("created_at", lastTradeTimestampRef.current)
-          .order("created_at", { ascending: true });
+          .gt("timestamp", lastTradeTimestampRef.current)
+          .order("timestamp", { ascending: true });
 
         if (newTrades && newTrades.length > 0) {
           newTrades.forEach((row) => {
             handleNewTrade(row as LiveTradeRow);
           });
-          const lastCreatedAt = newTrades[newTrades.length - 1].created_at;
+          const lastTimestamp = newTrades[newTrades.length - 1].timestamp;
 
-          if (lastCreatedAt) {
-            lastTradeTimestampRef.current = lastCreatedAt;
+          if (lastTimestamp) {
+            lastTradeTimestampRef.current = lastTimestamp;
           }
         }
       })();
