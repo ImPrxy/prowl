@@ -110,6 +110,8 @@ type HistoricalAnalysisTrade = {
 };
 
 const POSITION_CLOSE_RATIO = 0.95;
+/** When token amounts are unknown, require this much SOL back vs SOL spent before treating the position as closed (avoids "any dust sell closes" bugs). */
+const UNKNOWN_TOKEN_SOL_EXIT_RATIO = 0.7;
 const MAX_REALISTIC_PNL_PERCENT = 10_000;
 const WSOL_MINT_ADDRESS = "So11111111111111111111111111111111111111112";
 const MIN_GLOBAL_HISTORICAL_CLOSED_POSITIONS = 10;
@@ -163,12 +165,24 @@ function getTradeTokenAmount(row: LiveTradeRow) {
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
+function getLiveTradeDedupeKey(row: LiveTradeRow) {
+  const sig = row.signature?.trim();
+
+  if (sig) {
+    return sig;
+  }
+
+  const fallback = row.id != null && row.id !== "" ? String(row.id) : "";
+
+  return fallback || `${row.wallet_address}-${row.timestamp}-${row.trade_type}`;
+}
+
 function parseLiveTrade(row: LiveTradeRow): TradeEntry {
   const side = getTradeSide(row);
   const amountSol = getTradeAmount(row);
 
   return {
-    id: String(row.id ?? row.signature),
+    id: getLiveTradeDedupeKey(row),
     token: getTradeToken(row),
     amountSol,
     pnlSol: side === "SELL" ? amountSol : -amountSol,
@@ -235,7 +249,10 @@ function getTokenPositionSummaries(trades: TradeEntry[]) {
       position.buyTokenAmount > 0 &&
       position.sellTokenAmount >= position.buyTokenAmount * POSITION_CLOSE_RATIO;
     const closedByUnknownTokenExit =
-      !position.tokenAmountIsKnown && position.totalSellSol > 0;
+      position.totalBuySol > 0 &&
+      !position.tokenAmountIsKnown &&
+      position.totalSellSol >=
+        position.totalBuySol * UNKNOWN_TOKEN_SOL_EXIT_RATIO;
 
     return closedBySol || closedByTokenAmount || closedByUnknownTokenExit;
   };
@@ -427,6 +444,8 @@ export default function TrenchPage() {
   const lastTradeTimestampRef = useRef<string>("");
   const sessionIdRef = useRef<string | null>(null);
   const sessionStartedAtRef = useRef(sessionStartedAt);
+  /** Dedupes Realtime/poll bursts synchronously (React state updates can lag behind repeated identical events). */
+  const processedLiveTradeKeysRef = useRef(new Set<string>());
   const positionSummaries = useMemo(
     () => getTokenPositionSummaries(trades),
     [trades]
@@ -501,6 +520,7 @@ export default function TrenchPage() {
   };
 
   const restartSession = () => {
+    processedLiveTradeKeysRef.current.clear();
     setTrades([]);
     setTokenPrices({});
     setWarnings([]);
@@ -638,6 +658,7 @@ export default function TrenchPage() {
       lastTradeTimestampRef.current = startedAt.toISOString();
       sessionStorage.setItem("prowl_session_id", data.session.id);
 
+      processedLiveTradeKeysRef.current.clear();
       setTrades([]);
       setTokenPrices({});
       await generateSessionOpener();
@@ -965,12 +986,27 @@ export default function TrenchPage() {
         return;
       }
 
+      for (const row of data ?? []) {
+        const key = getLiveTradeDedupeKey(row as LiveTradeRow);
+
+        if (key) {
+          processedLiveTradeKeysRef.current.add(key);
+        }
+      }
+
       const sessionTrades = ((data ?? []) as LiveTradeRow[]).map(parseLiveTrade);
+      const sessionBySig = new Map(sessionTrades.map((trade) => [trade.id, trade]));
 
       setTrades((currentTrades) => {
-        const tradesById = new Map(
-          [...currentTrades, ...sessionTrades].map((trade) => [trade.id, trade])
-        );
+        const tradesById = new Map<string, TradeEntry>();
+
+        for (const trade of currentTrades) {
+          tradesById.set(trade.id, trade);
+        }
+
+        for (const trade of sessionBySig.values()) {
+          tradesById.set(trade.id, trade);
+        }
 
         return [...tradesById.values()]
           .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
@@ -1043,6 +1079,18 @@ export default function TrenchPage() {
     };
 
     const handleNewTrade = (row: LiveTradeRow) => {
+      const dedupeKey = getLiveTradeDedupeKey(row);
+
+      if (!dedupeKey) {
+        return;
+      }
+
+      if (processedLiveTradeKeysRef.current.has(dedupeKey)) {
+        return;
+      }
+
+      processedLiveTradeKeysRef.current.add(dedupeKey);
+
       const trade = parseLiveTrade(row);
 
       console.log("Adding trade to feed:", trade);
@@ -1071,7 +1119,7 @@ export default function TrenchPage() {
       .on(
         "postgres_changes",
         {
-          event: "*",
+          event: "INSERT",
           schema: "public",
           table: "live_trades"
         },
@@ -1130,6 +1178,7 @@ export default function TrenchPage() {
     }, 5000);
 
     return () => {
+      processedLiveTradeKeysRef.current.clear();
       void supabase.removeChannel(channel);
 
       if (pollIntervalRef.current) {
