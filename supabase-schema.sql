@@ -29,11 +29,15 @@ create table if not exists public.live_trades (
   sol_amount numeric not null,
   trade_type text not null,
   timestamp timestamp with time zone not null,
-  session_id uuid references public.sessions(id)
+  session_id uuid references public.sessions(id),
+  created_at timestamptz default now()
 );
 
 alter table public.live_trades
   add column if not exists session_id uuid references public.sessions(id);
+
+alter table public.live_trades
+  add column if not exists created_at timestamptz default now();
 
 alter table public.live_trades replica identity full;
 
