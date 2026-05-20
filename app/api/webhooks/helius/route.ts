@@ -121,6 +121,28 @@ function getTokenMint(transfer: TokenTransfer) {
   return transfer.mint ?? transfer.tokenMint ?? null;
 }
 
+function isWrappedSolMint(mint: string | null) {
+  return mint === WRAPPED_SOL_MINT;
+}
+
+function getWalletMemecoinTransfer(
+  transaction: HeliusTransaction,
+  walletAddress: string
+) {
+  return (
+    (transaction.tokenTransfers ?? []).find((transfer) => {
+      const mint = getTokenMint(transfer);
+
+      return (
+        Boolean(mint) &&
+        !isWrappedSolMint(mint) &&
+        (transfer.fromUserAccount === walletAddress ||
+          transfer.toUserAccount === walletAddress)
+      );
+    }) ?? null
+  );
+}
+
 function getAssetSymbol(asset: HeliusAssetResponse) {
   return (
     asset.result?.token_info?.symbol ??
@@ -189,25 +211,36 @@ function getTradeDirection(
   transaction: HeliusTransaction,
   walletAddress: string
 ): TradeDirectionResult | null {
-  const sentToken = (transaction.tokenTransfers ?? []).some(
-    (transfer) => transfer.fromUserAccount === walletAddress
-  );
+  const memecoinTransfer = getWalletMemecoinTransfer(transaction, walletAddress);
 
-  if (sentToken) {
+  if (memecoinTransfer?.fromUserAccount === walletAddress) {
     return {
-      reason: "feePayer appears as fromUserAccount in tokenTransfers",
+      reason: "wallet sent memecoin in tokenTransfers",
       tradeType: "SELL"
     };
   }
 
-  const sentSol = (transaction.nativeTransfers ?? []).some(
-    (transfer) =>
-      transfer.fromUserAccount === walletAddress && (transfer.amount ?? 0) > 0
-  );
-
-  if (sentSol) {
+  if (memecoinTransfer?.toUserAccount === walletAddress) {
     return {
-      reason: "feePayer appears as fromUserAccount in nativeTransfers sending SOL out",
+      reason: "wallet received memecoin in tokenTransfers",
+      tradeType: "BUY"
+    };
+  }
+
+  const nativeBalanceChange =
+    (transaction.accountData ?? []).find((account) => account.account === walletAddress)
+      ?.nativeBalanceChange ?? 0;
+
+  if (nativeBalanceChange > 0) {
+    return {
+      reason: "native balance increased (received SOL)",
+      tradeType: "SELL"
+    };
+  }
+
+  if (nativeBalanceChange < 0) {
+    return {
+      reason: "native balance decreased (spent SOL)",
       tradeType: "BUY"
     };
   }
@@ -241,7 +274,10 @@ async function toLiveTradeRow(
   transaction: HeliusTransaction
 ): Promise<LiveTradeRow | null> {
   const walletAddress = transaction.feePayer;
-  const tokenMint = transaction.tokenTransfers?.[0]?.mint ?? null;
+  const memecoinTransfer = walletAddress
+    ? getWalletMemecoinTransfer(transaction, walletAddress)
+    : null;
+  const tokenMint = memecoinTransfer ? getTokenMint(memecoinTransfer) : null;
 
   console.log("========== FEATURE PAYER: ==========", walletAddress);
   console.log("========== MINT ADDRESS: ==========", tokenMint);
@@ -250,8 +286,7 @@ async function toLiveTradeRow(
     !transaction.signature ||
     !walletAddress ||
     !tokenMint ||
-    transaction.type !== "SWAP" ||
-    tokenMint === WRAPPED_SOL_MINT
+    transaction.type !== "SWAP"
   ) {
     return null;
   }
