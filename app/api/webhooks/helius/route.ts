@@ -349,13 +349,9 @@ async function toLiveTradeRow(
 
   console.log("========== FEATURE PAYER: ==========", walletAddress);
   console.log("========== MINT ADDRESS: ==========", tokenMint);
+  console.log("========== HELIUS TYPE: ==========", transaction.type);
 
-  if (
-    !transaction.signature ||
-    !walletAddress ||
-    !tokenMint ||
-    transaction.type !== "SWAP"
-  ) {
+  if (!transaction.signature || !walletAddress || !tokenMint) {
     return null;
   }
 
