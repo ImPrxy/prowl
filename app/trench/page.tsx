@@ -442,6 +442,8 @@ export default function TrenchPage() {
   const historicalTradesRef = useRef<TradeEntry[]>([]);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastTradeTimestampRef = useRef<string>("");
+  /** Cursor for polling fallback. Tracks the most recent `created_at` seen so we only fetch genuinely new rows. */
+  const lastSeenCreatedAtRef = useRef<string>("");
   const sessionIdRef = useRef<string | null>(null);
   const sessionStartedAtRef = useRef(sessionStartedAt);
   /** Dedupes Realtime/poll bursts synchronously (React state updates can lag behind repeated identical events). */
@@ -521,6 +523,7 @@ export default function TrenchPage() {
 
   const restartSession = () => {
     processedLiveTradeKeysRef.current.clear();
+    lastSeenCreatedAtRef.current = new Date().toISOString();
     setTrades([]);
     setTokenPrices({});
     setWarnings([]);
@@ -661,6 +664,7 @@ export default function TrenchPage() {
       sessionStorage.setItem("prowl_session_id", data.session.id);
 
       processedLiveTradeKeysRef.current.clear();
+      lastSeenCreatedAtRef.current = startedAt.toISOString();
       setTrades([]);
       setTokenPrices({});
       await generateSessionOpener();
@@ -1121,7 +1125,7 @@ export default function TrenchPage() {
       .on(
         "postgres_changes",
         {
-          event: "INSERT",
+          event: "*",
           schema: "public",
           table: "live_trades"
         },
@@ -1147,40 +1151,52 @@ export default function TrenchPage() {
         setIsPollingActive(status === "SUBSCRIBED");
       });
 
+    if (!lastSeenCreatedAtRef.current) {
+      lastSeenCreatedAtRef.current = new Date().toISOString();
+    }
+
     pollIntervalRef.current = setInterval(() => {
       void (async () => {
-        const currentSessionId = sessionIdRef.current;
-
-        if (!currentSessionId) {
-          return;
-        }
-
-        const sessionStartIso = sessionStartedAtRef.current.toISOString();
-        const { data: newTrades } = await supabase
+        const cursor = lastSeenCreatedAtRef.current || new Date().toISOString();
+        const { data: newTrades, error: pollError } = await supabase
           .from("live_trades")
           .select("*")
           .eq("wallet_address", streamWalletAddress)
-          .or(
-            `session_id.eq.${currentSessionId},and(session_id.is.null,timestamp.gte.${sessionStartIso})`
-          )
-          .gt("timestamp", lastTradeTimestampRef.current)
-          .order("timestamp", { ascending: true });
+          .gt("created_at", cursor)
+          .order("created_at", { ascending: true })
+          .limit(50);
 
-        if (newTrades && newTrades.length > 0) {
-          newTrades.forEach((row) => {
-            handleNewTrade(row as LiveTradeRow);
-          });
-          const lastTimestamp = newTrades[newTrades.length - 1].timestamp;
+        if (pollError) {
+          console.error("Live trades polling error:", pollError);
+          return;
+        }
 
-          if (lastTimestamp) {
-            lastTradeTimestampRef.current = lastTimestamp;
+        if (!newTrades || newTrades.length === 0) {
+          return;
+        }
+
+        const currentSessionId = sessionIdRef.current;
+
+        for (const row of newTrades as LiveTradeRow[]) {
+          if (row.created_at && row.created_at > lastSeenCreatedAtRef.current) {
+            lastSeenCreatedAtRef.current = row.created_at;
           }
+
+          if (
+            !currentSessionId ||
+            !tradeBelongsToActiveSession(row, currentSessionId)
+          ) {
+            continue;
+          }
+
+          handleNewTrade(row);
         }
       })();
     }, 5000);
 
     return () => {
       processedLiveTradeKeysRef.current.clear();
+      lastSeenCreatedAtRef.current = "";
       void supabase.removeChannel(channel);
 
       if (pollIntervalRef.current) {

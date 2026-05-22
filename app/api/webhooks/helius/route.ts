@@ -471,7 +471,10 @@ export async function POST(request: Request) {
 
   const upsertResponse = await supabaseAdmin
     .from("live_trades")
-    .upsert(rowsWithSessions, { onConflict: "signature" })
+    .upsert(rowsWithSessions, {
+      onConflict: "signature",
+      ignoreDuplicates: true
+    })
     .select();
 
   console.log(
