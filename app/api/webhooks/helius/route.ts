@@ -56,6 +56,8 @@ type HeliusTransaction = {
 type LiveTradeRow = {
   wallet_address: string;
   token_symbol: string | null;
+  token_mint: string | null;
+  token_amount: number | null;
   sol_amount: number;
   trade_type: string;
   timestamp: string;
@@ -175,12 +177,20 @@ function getWalletMemecoinTransfer(
     return null;
   }
 
-  const sentTokens = Number(walletBalanceChange.rawTokenAmount?.tokenAmount ?? 0) < 0;
+  const rawAmount = Number(walletBalanceChange.rawTokenAmount?.tokenAmount ?? 0);
+  const sentTokens = rawAmount < 0;
+  const decimals = Number(
+    (walletBalanceChange.rawTokenAmount as { decimals?: number } | undefined)?.decimals ?? 0
+  );
+  const adjustedTokenAmount = Number.isFinite(decimals)
+    ? Math.abs(rawAmount) / Math.pow(10, decimals)
+    : undefined;
 
   return {
     fromUserAccount: sentTokens ? walletAddress : undefined,
     mint: walletBalanceChange.mint,
-    toUserAccount: sentTokens ? undefined : walletAddress
+    toUserAccount: sentTokens ? undefined : walletAddress,
+    tokenAmount: Number.isFinite(adjustedTokenAmount) ? adjustedTokenAmount : undefined
   };
 }
 
@@ -394,9 +404,19 @@ async function toLiveTradeRow(
     return null;
   }
 
-  const row = {
+  const rawTokenAmount = memecoinTransfer?.tokenAmount;
+  const tokenAmount =
+    typeof rawTokenAmount === "number" &&
+    Number.isFinite(rawTokenAmount) &&
+    rawTokenAmount > 0
+      ? rawTokenAmount
+      : null;
+
+  const row: LiveTradeRow = {
     wallet_address: walletAddress,
     token_symbol: displaySymbol,
+    token_mint: tokenMint,
+    token_amount: tokenAmount,
     sol_amount: solAmount,
     trade_type: tradeDirection.tradeType,
     timestamp: new Date((transaction.timestamp ?? Date.now() / 1000) * 1000)

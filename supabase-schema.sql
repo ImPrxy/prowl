@@ -26,6 +26,8 @@ create table if not exists public.live_trades (
   signature text primary key,
   wallet_address text not null,
   token_symbol text,
+  token_mint text,
+  token_amount numeric,
   sol_amount numeric not null,
   trade_type text not null,
   timestamp timestamp with time zone not null,
@@ -38,6 +40,12 @@ alter table public.live_trades
 
 alter table public.live_trades
   add column if not exists created_at timestamptz default now();
+
+alter table public.live_trades
+  add column if not exists token_mint text;
+
+alter table public.live_trades
+  add column if not exists token_amount numeric;
 
 alter table public.live_trades replica identity full;
 
