@@ -114,6 +114,35 @@ function getFinancialCssVariable(value: number | null | undefined) {
   return value > 0 ? "var(--financial-positive)" : "var(--financial-negative)";
 }
 
+function formatRelativeTime(iso: string | null | undefined) {
+  if (!iso) {
+    return "Never";
+  }
+
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (diffMs < 0) {
+    return "just now";
+  }
+
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) {
+    return "just now";
+  }
+
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) {
+    return `${diffMin} minute${diffMin === 1 ? "" : "s"} ago`;
+  }
+
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) {
+    return `${diffHr} hour${diffHr === 1 ? "" : "s"} ago`;
+  }
+
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay} day${diffDay === 1 ? "" : "s"} ago`;
+}
+
 function formatUsd(value: unknown) {
   const amount = getNumber(value);
 
@@ -299,6 +328,12 @@ export default function Dashboard() {
   const [error, setError] = useState<string>();
   const [selectedFilter, setSelectedFilter] = useState<TimeFilter>("1W");
   const [showAllTrades, setShowAllTrades] = useState(false);
+  const [baselineComputedAt, setBaselineComputedAt] = useState<string | null>(
+    null
+  );
+  const [isBaselineRefreshing, setIsBaselineRefreshing] = useState(false);
+  const [baselineRefreshError, setBaselineRefreshError] = useState<string>();
+  const [relativeTimeTick, setRelativeTimeTick] = useState(0);
 
   const walletPrefix = useMemo(
     () => (walletAddress ? `${walletAddress.slice(0, 4)}...` : undefined),
@@ -316,6 +351,88 @@ export default function Dashboard() {
   const currentPnlValue = getNumber(pnlStats.realized_pnl_usd) ?? 0;
   const pnlChartToneClass = getFinancialColorClass(currentPnlValue);
   const pnlChartColor = getFinancialCssVariable(currentPnlValue);
+  const baselineUpdatedLabel = useMemo(
+    () => formatRelativeTime(baselineComputedAt),
+    [baselineComputedAt, relativeTimeTick]
+  );
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setRelativeTimeTick((tick) => tick + 1);
+    }, 60_000);
+
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    if (!walletAddress) {
+      setBaselineComputedAt(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      wallet: walletAddress,
+      timeframe: "30d"
+    });
+
+    fetch(`/api/wallet/baseline?${params.toString()}`, {
+      signal: controller.signal
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data?.error ?? "Failed to load baseline metadata.");
+        }
+        setBaselineComputedAt(
+          typeof data.computed_at === "string" ? data.computed_at : null
+        );
+      })
+      .catch((fetchError) => {
+        if (fetchError instanceof DOMException && fetchError.name === "AbortError") {
+          return;
+        }
+        console.error("Failed to load baseline metadata:", fetchError);
+      });
+
+    return () => controller.abort();
+  }, [walletAddress]);
+
+  const refreshBaseline = async () => {
+    if (!walletAddress || isBaselineRefreshing) {
+      return;
+    }
+
+    setIsBaselineRefreshing(true);
+    setBaselineRefreshError(undefined);
+
+    try {
+      const params = new URLSearchParams({ wallet: walletAddress });
+      const response = await fetch(
+        `/api/wallet/baseline/refresh?${params.toString()}`,
+        { method: "POST" }
+      );
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data?.error ?? "Failed to refresh baseline.");
+      }
+
+      setBaselineComputedAt(
+        typeof data.computed_at === "string"
+          ? data.computed_at
+          : new Date().toISOString()
+      );
+    } catch (refreshError) {
+      setBaselineRefreshError(
+        refreshError instanceof Error
+          ? refreshError.message
+          : "Failed to refresh baseline."
+      );
+    } finally {
+      setIsBaselineRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     if (!walletAddress) {
@@ -502,26 +619,47 @@ export default function Dashboard() {
               Here's your trading breakdown.
             </p>
           </div>
-          <div className="timeFilter" aria-label="Time range">
-            {TIME_FILTERS.map((filter) => (
+          <div className="dashboardHeaderActions">
+            <div className="baselineRefreshBar">
+              <p className="baselineUpdatedText">
+                Last updated{" "}
+                <span className="baselineUpdatedTime">{baselineUpdatedLabel}</span>
+              </p>
               <button
-                className={
-                  selectedFilter === filter
-                    ? "timeFilterButton selected"
-                    : "timeFilterButton"
-                }
-                key={filter}
-                onClick={() => {
-                  setSelectedFilter(filter);
-                  setShowAllTrades(false);
-                }}
+                aria-busy={isBaselineRefreshing}
+                className="baselineRefreshButton"
+                disabled={isBaselineRefreshing}
+                onClick={refreshBaseline}
                 type="button"
               >
-                {filter}
+                {isBaselineRefreshing ? "Refreshing..." : "Refresh"}
               </button>
-            ))}
+            </div>
+            <div className="timeFilter" aria-label="Time range">
+              {TIME_FILTERS.map((filter) => (
+                <button
+                  className={
+                    selectedFilter === filter
+                      ? "timeFilterButton selected"
+                      : "timeFilterButton"
+                  }
+                  key={filter}
+                  onClick={() => {
+                    setSelectedFilter(filter);
+                    setShowAllTrades(false);
+                  }}
+                  type="button"
+                >
+                  {filter}
+                </button>
+              ))}
+            </div>
           </div>
         </header>
+
+        {baselineRefreshError ? (
+          <p className="dashboardCopy baselineRefreshError">{baselineRefreshError}</p>
+        ) : null}
 
         {error ? <p className="dashboardCopy">{error}</p> : null}
 
