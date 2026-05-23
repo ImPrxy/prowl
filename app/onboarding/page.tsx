@@ -2,7 +2,7 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useWalletProfile } from "../wallet-profile-context";
 
@@ -695,6 +695,11 @@ export default function OnboardingPage() {
   const [selectionMessage, setSelectionMessage] = useState("");
   const [selectedStyle, setSelectedStyle] = useState<TraderStyle>();
   const [isSaving, setIsSaving] = useState(false);
+  // Tracks the /api/wallet/baseline/refresh POST that we fire at the start
+  // of onboarding. We don't block the loading UI on it; instead we await it
+  // right before navigating to the dashboard so the user lands on a page
+  // with wallet_baselines and wallet_trades_historical already populated.
+  const baselineRefreshPromiseRef = useRef<Promise<void> | null>(null);
 
   // Data fetch — awaits ALL data (Cielo + paper hands) before setting insights
   useEffect(() => {
@@ -1004,6 +1009,39 @@ export default function OnboardingPage() {
         setLoadingStage("Reading your trade history...");
         setSelectionMessage("");
 
+        // Fire the baseline refresh in parallel with every other onboarding
+        // fetch. It writes wallet_trades_historical + wallet_baselines and
+        // can take 10–45s depending on cache warmth and wallet size. We do
+        // not await it here — the loading UI keeps moving — and instead
+        // wait on the resulting promise in saveTraderStyle, just before
+        // navigating to the dashboard.
+        baselineRefreshPromiseRef.current = (async () => {
+          try {
+            const baselineUrl = new URL(
+              "/api/wallet/baseline/refresh",
+              window.location.origin
+            );
+            baselineUrl.searchParams.set("wallet", walletAddress);
+            const response = await fetch(baselineUrl, {
+              method: "POST",
+              signal: controller.signal
+            });
+            if (!response.ok) {
+              const text = await response.text().catch(() => "");
+              console.warn(
+                `[onboarding] baseline refresh returned ${response.status}: ${text.slice(0, 200)}`
+              );
+              return;
+            }
+            console.log("[onboarding] baseline refresh complete");
+          } catch (err) {
+            if (err instanceof DOMException && err.name === "AbortError") {
+              return;
+            }
+            console.warn("[onboarding] baseline refresh failed:", err);
+          }
+        })();
+
         const pnlUrl = new URL("/api/wallet/pnl", window.location.origin);
         const tokensUrl = new URL("/api/wallet/pnl/tokens", window.location.origin);
         pnlUrl.searchParams.set("address", walletAddress);
@@ -1184,6 +1222,19 @@ export default function OnboardingPage() {
         .eq("wallet_address", walletAddress);
 
       if (error) throw error;
+
+      // Make sure the baseline computation kicked off at the start of
+      // onboarding has finished before we navigate, so the dashboard has
+      // wallet_baselines and wallet_trades_historical populated on first
+      // paint. If the request rejected we log and proceed — the dashboard
+      // can degrade gracefully and the nightly cron will retry.
+      if (baselineRefreshPromiseRef.current) {
+        try {
+          await baselineRefreshPromiseRef.current;
+        } catch (err) {
+          console.warn("[onboarding] baseline refresh promise rejected:", err);
+        }
+      }
 
       router.push("/dashboard");
     } catch (error) {
@@ -1383,7 +1434,7 @@ export default function OnboardingPage() {
                 onClick={saveTraderStyle}
                 type="button"
               >
-                Enter Prowl
+                {isSaving ? "Finalizing your profile..." : "Enter Prowl"}
               </button>
             ) : null}
           </section>
