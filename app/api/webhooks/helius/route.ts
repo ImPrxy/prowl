@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabaseAdmin";
+import {
+  ingestAndReprocessWalletTrades,
+  type IncomingHistoricalTrade
+} from "@/lib/incrementalHistorical";
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
 const MIN_TRADE_SOL_AMOUNT = 0.01;
@@ -432,6 +436,32 @@ async function toLiveTradeRow(
   return row;
 }
 
+function toIncomingHistoricalTrade(
+  row: LiveTradeRow & { session_id?: string | null }
+): IncomingHistoricalTrade | null {
+  if (!row.token_mint || !row.token_amount || row.token_amount <= 0) {
+    return null;
+  }
+
+  const ts = Math.floor(new Date(row.timestamp).getTime() / 1000);
+  if (!Number.isFinite(ts)) {
+    return null;
+  }
+
+  return {
+    signature: row.signature,
+    wallet_address: row.wallet_address,
+    ts,
+    token_mint: row.token_mint,
+    token_symbol: row.token_symbol,
+    side: row.trade_type === "SELL" ? "SELL" : "BUY",
+    token_amount: row.token_amount,
+    sol_amount: row.sol_amount,
+    quote_currency: "SOL",
+    session_id: row.session_id ?? null
+  };
+}
+
 export async function POST(request: Request) {
   const payload = await request.json();
   logWebhookPayloadDetails(payload);
@@ -506,6 +536,28 @@ export async function POST(request: Request) {
     );
   }
 
+  const historicalIncoming = rowsWithSessions
+    .map(toIncomingHistoricalTrade)
+    .filter((row): row is IncomingHistoricalTrade => Boolean(row));
+
+  if (historicalIncoming.length > 0) {
+    try {
+      const historicalResults = await ingestAndReprocessWalletTrades(
+        historicalIncoming
+      );
+      console.log(
+        "[Helius Webhook] Historical sync complete:",
+        JSON.stringify(historicalResults)
+      );
+    } catch (historicalError) {
+      // Best-effort: live feed must succeed even if historical pipeline fails.
+      console.error(
+        "[Helius Webhook] Historical sync failed:",
+        historicalError
+      );
+    }
+  }
+
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL ??
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
@@ -523,7 +575,11 @@ export async function POST(request: Request) {
   );
 
   return NextResponse.json(
-    { received: true, stored: rowsWithSessions.length },
+    {
+      received: true,
+      stored: rowsWithSessions.length,
+      historical_synced: historicalIncoming.length
+    },
     { status: 200 }
   );
 }
