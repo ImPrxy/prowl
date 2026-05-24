@@ -540,7 +540,17 @@ export async function POST(request: Request) {
     .map(toIncomingHistoricalTrade)
     .filter((row): row is IncomingHistoricalTrade => Boolean(row));
 
-  if (historicalIncoming.length > 0) {
+  if (historicalIncoming.length === 0 && rowsWithSessions.length > 0) {
+    console.warn(
+      "[Helius Webhook] Skipped historical sync — missing token_amount on live trade row(s):",
+      rowsWithSessions.map((row) => ({
+        signature: row.signature,
+        token_mint: row.token_mint,
+        token_amount: row.token_amount,
+        sol_amount: row.sol_amount
+      }))
+    );
+  } else if (historicalIncoming.length > 0) {
     try {
       const historicalResults = await ingestAndReprocessWalletTrades(
         historicalIncoming
