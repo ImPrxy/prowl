@@ -5,6 +5,9 @@ import {
   type IncomingHistoricalTrade
 } from "@/lib/incrementalHistorical";
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 const LAMPORTS_PER_SOL = 1_000_000_000;
 const MIN_TRADE_SOL_AMOUNT = 0.01;
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
@@ -551,6 +554,9 @@ export async function POST(request: Request) {
       }))
     );
   } else if (historicalIncoming.length > 0) {
+    console.log(
+      `[Helius Webhook] Starting historical sync for ${historicalIncoming.length} trade(s)...`
+    );
     try {
       const historicalResults = await ingestAndReprocessWalletTrades(
         historicalIncoming

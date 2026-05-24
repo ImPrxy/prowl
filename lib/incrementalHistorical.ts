@@ -356,10 +356,20 @@ export async function ingestAndReprocessWalletTrades(
       };
     });
 
-    await upsertHistoricalRows(dbRows);
+    const affectedPositionIds = new Set(
+      classified
+        .filter((t) => incomingSignatures.has(t.signature))
+        .map((t) => t.position_id)
+    );
+
+    const rowsToUpsert = dbRows.filter((row) =>
+      affectedPositionIds.has(row.position_id as string)
+    );
+
+    await upsertHistoricalRows(rowsToUpsert);
 
     console.log(
-      `[incrementalHistorical] wallet=${wallet} merged=${merged.length} incoming=${enrichedIncoming.length} cache_hits=${cacheMetrics.hits}`
+      `[incrementalHistorical] wallet=${wallet} merged=${merged.length} incoming=${enrichedIncoming.length} upserted=${rowsToUpsert.length} cache_hits=${cacheMetrics.hits}`
     );
 
     results.push({ wallet, trades_processed: enrichedIncoming.length });
